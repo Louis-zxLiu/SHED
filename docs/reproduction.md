@@ -1,0 +1,19 @@
+# Reproduction
+
+Use the same local BF16 parent for generation and collection. Set `PARENT` to its local path. Use vLLM for native Qwen3 generation. For the other families replace `--native` with `--endpoint "$BASE_URL" --served-model "$MODEL_ID"` on a trusted vLLM server. Include `/v1` in the base URL.
+
+```bash
+shed generate --family qwen3 --model "$PARENT" --calibration calibration.jsonl \
+  --native --output trajectories.jsonl
+shed collect --family qwen3 --model "$PARENT" --calibration calibration.jsonl \
+  --trajectories trajectories.jsonl --output stats.npz
+shed select --family qwen3 --stats stats.npz --pruning-ratio 0.625 --output mask.json
+```
+
+Release the generation GPU before collection if both stages use the same device. Use a Transformers build with native support for the selected architecture. Only enable `--trust-remote-code` for reviewed local tokenizer code.
+
+**Inputs.** Supply one JSON object per line with `uid`, `domain`, `messages` and optional `tools`. QA rows include `answers`, `context` and `question`. The paper uses 320 fc, 256 code, 256 math, 256 nq_open and 192 squad examples. Use `--custom` for other counts.
+
+**Seed study.** Install `.[sampling]`. Run `shed sample --pool POOL --seed 3407 --output draw.jsonl` on the prepared [candidate pool](../src/shed/calibration/sampling.py). Match the generation and collection seeds for each draw (42, 3407, 256). The original draw and the new draw at seed 42 differ. [Checksums](../results/calibration.json) identify the inputs. Supply source data and model weights separately.
+
+**Selection.** The paper fixes α = 0.85 and β = 0.20 across models and budgets after selection on Qwen3 evaluation data. The response multipliers and grounding scale are derived from each calibration. Use `shed select --help` for the five ablations. Export every budget from the full parent. Compare masks with `shed jaccard left.json right.json`.

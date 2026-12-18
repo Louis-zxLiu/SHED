@@ -1,0 +1,40 @@
+[main]
+dtype = "bfloat16"
+temperature = 0.0
+thinking = false
+seed = 42
+appworld_seed = 100
+judge_seed = 42
+simulator = "deepseek-flash"
+average = ["tau", "appworld_sgc", "ace_weighted", "dojo_benign_micro", "bfcl_mt"]
+
+[seed_study]
+seeds = [42, 3407, 256]
+match_generation_seed = true
+ddof = 1
+
+[extension]
+context = 131072
+family = "qwen4"
+experts = [256, 192, 128, 96]
+calibration = "original"
+seed = 42
+
+[extension.tau3]
+version = "1.0.1"
+trials = 4
+split = "base"
+banking_retrieval = "bm25"
+simulator = "deepseek-flash"
+assertion_judge = "deepseek-flash"
+temperature = 0.0
+
+[extension.memory]
+version = "2026.3.23"
+temperature = 0.001
+backends = ["key_value","vector","recursive_summary"]
+
+[extension.terminal]
+version = "2.1"
+trials = 5
+tasks = 89

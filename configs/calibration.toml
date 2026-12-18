@@ -1,0 +1,25 @@
+[examples]
+fc = 320
+code = 256
+math = 256
+nq_open = 256
+squad = 192
+
+[draws]
+seeds = [42, 3407, 256]
+
+[resources]
+"Agent-Ark/Toucan-1.5M" = "0df3cf37f2abefb380370cfb02eabea2a35ae782"
+"EleutherAI/hendrycks_math" = "21a5633873b6a120296cce3e2df9d5550074f4a3"
+"NousResearch/hermes-function-calling-v1" = "dae3e1d28cfbcf4b915c04ea1e072030529b4bda"
+"Qwen/Qwen3-30B-A3B-Instruct-2507" = "0d7cf23991f47feeb3a57ecb4c9cee8ea4a17bfe"
+"Qwen/Qwen3.6-35B-A3B" = "345d467b117d1fd5eda9b879a5988de9ae5f47a7"
+"Qwen/Qwen4-35B-A3B" = "c93e56b88723044caa5fb44d752795e41f7a0cc8"
+"glaiveai/glaive-function-calling-v2" = "e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac"
+"google-research-datasets/mbpp" = "4bb6404fdc6cacfda99d4ac4205087b89d32030c"
+"google-research-datasets/nq_open" = "5dd9790a83002ad084ddeb7c420dc716852c6f28"
+"intfloat/e5-base-v2" = "f52bf8ec8c7124536f0efb74aca902b2995e5bcd"
+"ise-uiuc/Magicoder-OSS-Instruct-75K" = "5f839b1f368a76b161028bb9edff055db34022b2"
+"openai/gsm8k" = "740312add88f781978c0658806c59bc2815b9866"
+"rajpurkar/squad" = "7b6d24c440a36b6815f21b70d25016731768db1f"
+"sentence-transformers/all-MiniLM-L6-v2" = "c9745ed1d9f207416be6d2e6f8de32d1f16199bf"

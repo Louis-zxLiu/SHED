@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shed-pruning"
+version = "0.1.0"
+description = "SHED: Decoupling Parametric Knowledge from Agency in MoE Agents"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+dependencies = ["numpy>=1.26,<3"]
+
+[project.optional-dependencies]
+sampling = ["pyarrow>=14"]
+pruning = ["torch>=2.5", "safetensors>=0.5", "transformers>=4.55,<6", "accelerate>=1.1"]
+test = ["pytest>=8", "torch>=2.5", "safetensors>=0.5", "ruff>=0.12"]
+[project.scripts]
+shed = "shed.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

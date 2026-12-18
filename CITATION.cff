@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use SHED, please cite the paper and the version of this software."
+title: "SHED: Decoupling Parametric Knowledge from Agency in MoE Agents"
+type: software
+authors:
+  - name: SHED Contributors
+version: 0.1.0
+license: MIT

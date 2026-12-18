@@ -1,0 +1,5 @@
+# Shared across the three main model families.
+alpha = 0.85
+beta = 0.20
+pruning_ratio = 0.50
+variant = "shed"
