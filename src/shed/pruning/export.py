@@ -12,9 +12,24 @@ from safetensors import safe_open
 from safetensors.torch import save_file
 
 from ..core import mask_hash
-from ..models import MODELS
+from ..core.selection import validate_mask
+from ..models import MODELS, validate_llada_config
 
 INDEX = "model.safetensors.index.json"
+NATIVE_MODULES = {
+    "qwen4": (
+        "encoding_qwen4.py",
+        "tokenization_qwen4.py",
+        "processing_qwen4.py",
+        "qwen4_detector.py",
+    ),
+    "llada22": (
+        "configuration_llada2_moe.py",
+        "modeling_llada2_moe.py",
+        "tokenization_llada2.py",
+        "tool_declaration_ts.py",
+    ),
+}
 
 
 def load(path):
@@ -49,14 +64,13 @@ def layout(parent, family, mask, spec):
     config = load(parent / "config.json")
     cfg = config.get("text_config", config)
     nemo = family == "nemotron"
+    if family == "llada22":
+        validate_llada_config(cfg, spec)
     nkey = "n_routed_experts" if nemo else "num_experts"
     if cfg[nkey] != spec.experts or cfg.get("num_experts_per_tok", spec.top_k) != spec.top_k:
         raise ValueError("Parent expert or router configuration differs")
-    if len(mask) != len(spec.layers) or not mask:
-        raise ValueError("Layer count mismatch")
-    keep = len(mask[0])
-    if not spec.top_k <= keep < spec.experts:
-        raise ValueError("Invalid budget")
+    capacity = cfg["expert_capacity"] if family == "llada22" else None
+    keep = validate_mask(mask, spec, capacity=capacity)
     cfg[nkey] = keep
     if nemo and "num_local_experts" in cfg:
         cfg["num_local_experts"] = keep
@@ -64,17 +78,9 @@ def layout(parent, family, mask, spec):
     names = set().union(*files.values())
     changes = {}
     for index, row in zip(spec.layers, mask, strict=True):
-        if (
-            len(row) != keep
-            or any(type(x) is not int for x in row)
-            or row != sorted(set(row))
-            or row[0] < 0
-            or row[-1] >= spec.experts
-        ):
-            raise ValueError("Mask rows must contain unique, ascending, in-range expert indices")
         if nemo:
             prefix = f"backbone.layers.{index}.mixer."
-        elif family == "qwen3":
+        elif family in ("qwen3", "llada22"):
             prefix = f"model.layers.{index}.mlp."
         else:
             prefix = f"model.language_model.layers.{index}.mlp."
@@ -88,8 +94,15 @@ def layout(parent, family, mask, spec):
                 changes[prefix + suffix] = (prefix + suffix, row)
         if nemo and prefix + "gate.e_score_correction_bias" not in routed:
             raise ValueError("Missing routing bias")
+        if family == "llada22":
+            bias = prefix + "gate.expert_bias"
+            if bias not in routed:
+                raise ValueError(f"Missing {bias}")
+            changes[bias] = (bias, row)
         experts = prefix + "experts."
         if experts + "down_proj" in routed:
+            if family == "llada22":
+                raise ValueError("Expected individually indexed LLaDA experts")
             projections = ["down_proj", "up_proj"] if nemo else ["down_proj", "gate_up_proj"]
             for part in projections:
                 key = experts + part
@@ -97,7 +110,7 @@ def layout(parent, family, mask, spec):
                     raise ValueError(f"Missing {key}")
                 changes[key] = (key, row)
         else:
-            if family not in ("qwen3", "nemotron"):
+            if family not in ("qwen3", "nemotron", "llada22"):
                 raise ValueError("Expected fused experts")
             mapping = {old: new for new, old in enumerate(row)}
             parts = ["up_proj", "down_proj"] if nemo else ["up_proj", "gate_proj", "down_proj"]
@@ -130,6 +143,13 @@ def verify_checkpoint(parent, child, family, mask, *, architecture=None):
     config, files, changes = layout(parent, family, mask, spec)
     if config != load(child / "config.json"):
         raise ValueError("Exported configuration mismatch")
+    if family == "llada22":
+        for name in NATIVE_MODULES[family]:
+            source, exported = parent / name, child / name
+            if source.is_file() and (
+                not exported.is_file() or source.read_bytes() != exported.read_bytes()
+            ):
+                raise ValueError(f"Exported model code mismatch: {name}")
     dest = shards(child)
     total = 0
     count = 0
@@ -184,12 +204,7 @@ def export_checkpoint(parent, output, family, mask, *, architecture=None):
         target.mkdir()
         dump(target / "config.json", config)
         for f in parent.iterdir():
-            native = family == "qwen4" and f.name in {
-                "encoding_qwen4.py",
-                "tokenization_qwen4.py",
-                "processing_qwen4.py",
-                "qwen4_detector.py",
-            }
+            native = f.name in NATIVE_MODULES.get(family, ())
             if f.is_file() and (
                 native
                 or f.suffix in {".jinja", ".model", ".tiktoken"}

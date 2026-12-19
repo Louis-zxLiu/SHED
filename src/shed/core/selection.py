@@ -21,6 +21,27 @@ def mask_hash(mask):
     return hashlib.sha256(json.dumps(mask, separators=(",", ":")).encode()).hexdigest()
 
 
+def validate_mask(mask, spec, *, capacity=None):
+    """Check the entire plan before slicing tensors or mutating router biases."""
+    if not mask or len(mask) != len(spec.layers):
+        raise ValueError("Layer count mismatch")
+    keep = len(mask[0])
+    if not spec.top_k <= keep < spec.experts:
+        raise ValueError("Invalid budget")
+    if capacity is not None and keep < capacity:
+        raise ValueError("LLaDA budget must cover the block expert_capacity")
+    for row in mask:
+        if (
+            len(row) != keep
+            or any(type(x) is not int for x in row)
+            or row != sorted(set(row))
+            or row[0] < 0
+            or row[-1] >= spec.experts
+        ):
+            raise ValueError("Mask rows must contain unique, ascending, in-range expert indices")
+    return keep
+
+
 def overlap(left, right):
     """Layerwise Jaccard and ratio of total intersection to total union."""
     if not left:

@@ -5,11 +5,11 @@ from torch import nn
 from torch.nn import functional as F
 
 
-def routed_parts(x, ids, bank, nemotron, grouped):
+def routed_parts(x, ids, bank, nemotron, grouped, *, stable=True):
     """Evaluate only selected experts, then restore token and routing-slot order."""
     n, k = ids.shape
     flat = ids.flatten()
-    order = flat.argsort(stable=True)
+    order = flat.argsort(stable=stable)
     experts = flat[order]
     batch = x.index_select(0, order // k)
     separate = isinstance(bank, nn.ModuleList)

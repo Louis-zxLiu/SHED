@@ -37,7 +37,7 @@ def normalize(text):
     return " ".join(re.sub(r"\b(a|an|the)\b", " ", text).split())
 
 
-def reference(row):
+def reference(row, *, family=None):
     if "context" in row and "question" in row:
         context, question = row["context"], row["question"]
     else:
@@ -56,9 +56,12 @@ def reference(row):
             )
         else:
             raise ValueError("Provide explicit QA context and question")
-    context, question = context.strip(), question.strip()
+    # LLaDA's reference replay preserves the passage verbatim, including edge spaces.
+    if family != "llada22":
+        context = context.strip()
+    question = question.strip()
     answers = [s.strip() for s in row["answers"] if s and s.strip()]
-    if not answers or not question or not context:
+    if not answers or not question or not context.strip():
         raise ValueError("Missing reference data")
     content = " " + normalize(context) + " "
     answer = next(
@@ -77,7 +80,15 @@ def reference(row):
     return opened, closed, answer
 
 
-def render(tokenizer, messages, tools=None):
+def render(tokenizer, messages, tools=None, *, family=None):
+    if family == "llada22":
+        cleaned = [{**m, "content": ""} if m.get("content") is None else m for m in messages]
+        text = tokenizer.apply_chat_template(
+            cleaned, tools=tools or None, tokenize=False, add_generation_prompt=True
+        )
+        if not text.rstrip().endswith("<role>assistant</role>"):
+            raise ValueError("Unexpected LLaDA assistant prefix")
+        return list(tokenizer.encode(text, add_special_tokens=False))
     kw = {"add_generation_prompt": True, "enable_thinking": False, "tokenize": True}
     if tools:
         kw["tools"] = tools
@@ -91,7 +102,11 @@ def render(tokenizer, messages, tools=None):
     return list(map(int, ids))
 
 
-def stops(tokenizer):
+def stops(tokenizer, *, family=None):
+    if family == "llada22":
+        from ..models import LLADA_EOS, LLADA_ROLE_END
+
+        return [LLADA_ROLE_END, LLADA_EOS]
     eos = tokenizer.eos_token_id
     special = tokenizer.convert_tokens_to_ids("<|im_end|>")
     ids = [special] + (eos if isinstance(eos, list) else [eos])

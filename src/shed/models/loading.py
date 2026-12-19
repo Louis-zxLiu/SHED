@@ -36,8 +36,31 @@ def qwen4_map(config, device):
     return placement
 
 
-def load_parent(path, family, device="cuda:0"):
+def load_parent(path, family, device="cuda:0", *, trust_remote_code=False):
     import transformers as hf
+
+    if family == "llada22":
+        import json
+        from pathlib import Path
+
+        from . import MODELS, validate_llada_config
+
+        if not trust_remote_code:
+            raise ValueError("Review the local LLaDA model code and enable --trust-remote-code")
+        validate_llada_config(json.loads((Path(path) / "config.json").read_bytes()), MODELS[family])
+        model, info = hf.AutoModelForCausalLM.from_pretrained(
+            path,
+            trust_remote_code=True,
+            local_files_only=True,
+            device_map={"": device},
+            dtype=torch.bfloat16,
+            attn_implementation="sdpa",
+            output_loading_info=True,
+        )
+        if any(info.get(k) for k in ("missing_keys", "unexpected_keys", "mismatched_keys")):
+            raise ValueError("LLaDA weights do not match the checkpoint configuration")
+        model.config.use_cache = False
+        return model.eval().requires_grad_(False)
 
     if family == "nemotron":
         from .nemotron import load

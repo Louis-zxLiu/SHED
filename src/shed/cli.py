@@ -74,7 +74,7 @@ def run(a):
             from .models.loading import load_parent
 
             traces = read_rows(a.trajectories)
-            model = load_parent(a.model, a.family, a.device)
+            model = load_parent(a.model, a.family, a.device, trust_remote_code=a.trust_remote_code)
             stats = collect(model, tok, rows, traces, a.family, a.seed)
             stats.save(a.output)
             write(
@@ -194,7 +194,7 @@ def main(argv=None):
             p.add_argument(
                 "--trust-remote-code",
                 action="store_true",
-                help="Allow code from a reviewed local tokenizer",
+                help="Allow reviewed local tokenizer and LLaDA model code",
             )
         if cmd in ("generate", "collect", "sample"):
             p.add_argument("--seed", type=int, default=42)

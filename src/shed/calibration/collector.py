@@ -7,6 +7,7 @@ from ..core import Statistics
 from ..core.displacement import displacement_squared
 from ..core.grounding import context_pmi
 from ..models import MODELS
+from ..models import llada
 from ..models.routing import RoutedBlock
 from .data import reference, render, stops
 
@@ -21,7 +22,9 @@ def check_alignment(rows, trajectories, tokenizer, family, seed):
         item = table[row["uid"]]
         if item["domain"] != row["domain"] or item["seed"] != seed or item["family"] != family:
             raise ValueError("Trajectory provenance mismatch")
-        if item["prompt_ids"] != render(tokenizer, row["messages"], row.get("tools")):
+        if item["prompt_ids"] != render(
+            tokenizer, row["messages"], row.get("tools"), family=family
+        ):
             raise ValueError("Parent prompt does not match this tokenizer and calibration")
         if item["finish"] not in ("length", "stop") or not item["y_ids"]:
             raise ValueError("Incomplete trajectory")
@@ -32,8 +35,8 @@ class Collector:
     def __init__(self, model, family, *, architecture=None):
         self.family = family
         self.spec = architecture or MODELS[family]
-        self.text = model.model if family in ("qwen3", "nemotron") else model.model.language_model
-        self.head = model.lm_head.weight
+        self.text = model.model.language_model if family in ("qwen36", "qwen4") else model.model
+        self.head = model.lm_head
         self.blocks = self.text.layers
         self.attr = "mixer" if family == "nemotron" else "mlp"
         self.device = next(
@@ -67,12 +70,22 @@ class Collector:
         try:
             for layer, index in enumerate(self.spec.layers):
                 block = self.blocks[index]
-                wrapped = RoutedBlock(getattr(block, self.attr), self.family)
-                if layer in (0, len(self.spec.layers) - 1):
-                    wrapped.check()
+                original = getattr(block, self.attr)
+                if self.family == "llada22":
+                    if len(
+                        original.experts
+                    ) != self.spec.experts or original.gate.expert_bias.shape != (
+                        self.spec.experts,
+                    ):
+                        raise ValueError("Unexpected LLaDA routed expert bank or bias")
+                    wrapped = llada.DiffusionBlock(original)
                 else:
-                    first = self.wrappers[self.spec.layers[0]]
-                    wrapped.grouped, wrapped.return_logits = first.grouped, first.return_logits
+                    wrapped = RoutedBlock(original, self.family)
+                    if layer in (0, len(self.spec.layers) - 1):
+                        wrapped.check()
+                    else:
+                        first = self.wrappers[self.spec.layers[0]]
+                        wrapped.grouped, wrapped.return_logits = first.grouped, first.return_logits
                 self.wrappers[index] = wrapped
                 setattr(block, self.attr, wrapped)
                 if self.family == "qwen4":
@@ -109,10 +122,14 @@ class Collector:
             cap = self.wrappers[index]
             ids, parts = cap.pending
             cap.pending = None
-            n = len(ids)
-            if n != self.length or ids.shape[1] != self.spec.top_k:
+            n = self.length
+            if len(ids) != self.forward_length or ids.shape[1] != self.spec.top_k:
                 raise ValueError("Unexpected expert routing dimensions")
-            residual = (output[0] if isinstance(output, tuple) else output).reshape(n, -1)
+            # Routing includes the padded final block. Only real positions have mass.
+            ids, parts = ids[:n], parts[:n]
+            residual = (output[0] if isinstance(output, tuple) else output).reshape(
+                self.forward_length, -1
+            )[:n]
             injection = self.injections.pop(index) if self.family == "qwen4" else None
             norm = self.next_norm(index)
             chunk = 256 if injection is not None else 512
@@ -146,7 +163,14 @@ class Collector:
 
     @torch.inference_mode()
     def record(self, prompt, answer, segment, weights=None):
+        if self.family == "llada22" and len(prompt) + len(answer) > self.spec.max_length:
+            raise ValueError("LLaDA trajectory exceeds model context")
         seq = (prompt + answer)[: self.spec.max_length]
+        if self.family == "llada22":
+            inputs = llada.block_inputs(seq, self.device)
+        else:
+            inputs = dict(input_ids=torch.tensor([seq], device=self.device), use_cache=False)
+        self.forward_length = inputs["input_ids"].size(1)
         self.length = len(seq)
         self.prompt_length = min(len(prompt), len(seq))
         self.jobs = [(segment, None)]
@@ -166,7 +190,7 @@ class Collector:
         for block in self.wrappers.values():
             block.capture = True
         try:
-            self.text(input_ids=torch.tensor([seq], device=self.device), use_cache=False)
+            self.text(**inputs)
         finally:
             self.jobs = []
             for block in self.wrappers.values():
@@ -175,6 +199,8 @@ class Collector:
 
     @torch.inference_mode()
     def logps(self, prompt, answer):
+        if self.family == "llada22":
+            return llada.masked_logps(self.text, self.head, prompt, answer, self.device)
         ids = torch.tensor([prompt + answer], device=self.device)
         states = self.text(input_ids=ids, use_cache=False).last_hidden_state[
             0, len(prompt) - 1 : -1
@@ -183,7 +209,7 @@ class Collector:
         result = []
         for start in range(0, len(answer), 256):
             sl = slice(start, start + 256)
-            logits = F.linear(states[sl].to(self.head.dtype), self.head).float()
+            logits = F.linear(states[sl].to(self.head.weight.dtype), self.head.weight).float()
             result.extend(logits.log_softmax(-1).gather(1, target[sl, None]).flatten().tolist())
         return result
 
@@ -195,7 +221,7 @@ class Collector:
 @torch.inference_mode()
 def collect(model, tokenizer, rows, trajectories, family, seed, *, architecture=None):
     table = check_alignment(rows, trajectories, tokenizer, family, seed)
-    eos = stops(tokenizer)[0]
+    eos = stops(tokenizer, family=family)[0]
     torch.manual_seed(seed)
     with Collector(model.eval(), family, architecture=architecture) as collector:
         for row in rows:
@@ -205,11 +231,13 @@ def collect(model, tokenizer, rows, trajectories, family, seed, *, architecture=
         for row in rows:
             if row["domain"] not in ("nq_open", "squad"):
                 continue
-            opened, closed, reference_answer = reference(row)
+            opened, closed, reference_answer = reference(row, family=family)
             answer = list(tokenizer.encode(reference_answer, add_special_tokens=False)) + [eos]
             a, b = (
-                render(tokenizer, [{"role": "user", "content": text}]) for text in (opened, closed)
+                render(tokenizer, [{"role": "user", "content": text}], family=family)
+                for text in (opened, closed)
             )
-            weights = context_pmi(collector.logps(a, answer), collector.logps(b, answer), len(a))
+            weighting = llada.reference_weights if family == "llada22" else context_pmi
+            weights = weighting(collector.logps(a, answer), collector.logps(b, answer), len(a))
             collector.record(a, answer, 6, weights)
         return collector.export()

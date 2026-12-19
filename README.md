@@ -32,6 +32,7 @@ Use a local parent checkpoint and its matching statistics. [Prepare calibration 
 | Qwen3-30B-A3B | 128 | 64 | 48 |
 | Qwen3.6-35B-A3B | 256 | 128 | 96 |
 | Qwen4-35B-A3B | 256 | 128 | 96 |
+| [LLaDA2.2-mini](docs/reproduction.md#llada22-mini) | 256 | 128 | 96 |
 
 ## Results
 
