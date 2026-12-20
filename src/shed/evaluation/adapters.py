@@ -24,17 +24,21 @@ def tau3(directory):
     for domain in TAU3:
         source = Path(directory) / domain / "results.json"
         for item in json.loads(source.read_bytes())["simulations"]:
-            if (
-                item["termination_reason"] == "infrastructure_error"
-                or item.get("reward_info") is None
-            ):
-                raise ValueError("Incomplete simulation")
-            yield dict(
-                id=str(item["task_id"]),
-                group=domain,
-                trial=item["trial"],
-                score=int(abs(item["reward_info"]["reward"] - 1) <= 1e-6),
+            reward = item.get("reward_info")
+            # Retain every scheduled banking trial, including model context overflows.
+            overflow = (
+                domain == "banking_knowledge"
+                and reward is None
+                and item["termination_reason"] == "infrastructure_error"
+                and (item.get("info") or {}).get("error_type") == "ContextWindowExceededError"
             )
+            if overflow:
+                score = 0
+            elif reward is None or item["termination_reason"] == "infrastructure_error":
+                raise ValueError("Incomplete simulation")
+            else:
+                score = int(abs(reward["reward"] - 1) <= 1e-6)
+            yield dict(id=str(item["task_id"]), group=domain, trial=item["trial"], score=score)
 
 
 def qa(predictions, metric):

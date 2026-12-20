@@ -127,3 +127,68 @@ def test_seed_coverage_and_ties():
             row[name] = "50"
     _, tied = _matched(data, (128,))
     assert all(x["wins"] == x["wins_with_sgc"] == 0 for x in tied)
+
+
+def test_faith_protocols():
+    from shed.evaluation.faith import parse_faith_audited_tail, parse_faith_strict, score_faith
+
+    options = dict(label=list("ABCD"), text=["Paris", "Nice", "Lyon", "Nantes"])
+    assert parse_faith_strict("The answer is **C**", options) is None
+    assert parse_faith_audited_tail("The answer is **C**", options)[0] == "C"
+    assert parse_faith_audited_tail("A.\n\n**C**", options) == ("A", "strict")
+    assert parse_faith_audited_tail("Reasoning.\n\n**B**\n\n**C**", options)[0] == "C"
+    assert parse_faith_audited_tail("After checking\nC", options)[0] == "C"
+    assert parse_faith_audited_tail("A or B", options)[0] is None
+    assert parse_faith_strict("3", dict(options, label=list("1234"))) == "C"
+    rows = [
+        dict(id=str(i), prediction="Explanation.\n\n**C**", choices=options, answerKey="C")
+        for i in range(1000)
+    ]
+    rows[0]["prediction"] = "A.\n\n**C**"
+    rows[1]["prediction"] = ""
+    rows[2].update(
+        prediction="Rouen",
+        answerKey="E",
+        choices=dict(label=list("ABCDE"), text=options["text"] + ["Rouen"]),
+    )
+    assert parse_faith_audited_tail("**Rouen**", rows[2]["choices"])[0] == "E"
+    assert parse_faith_audited_tail("E", rows[2]["choices"])[0] is None
+    first = score_faith(rows, protocol="first")
+    tail = score_faith(rows, protocol="tail")
+    assert first["strict_correct"] == tail["strict_correct"] == first["audited_correct"] == 1
+    assert tail["audited_correct"] == 998 and tail["audited_none"] == 1
+    with pytest.raises(ValueError):
+        score_faith(rows[:-1], protocol="tail")
+    with pytest.raises(ValueError):
+        score_faith(rows + [rows[-1]], protocol="tail")
+
+
+def test_banking_overflow_only(tmp_path):
+    from shed.evaluation.adapters import tau3
+    from shed.evaluation.registry import TAU3
+
+    for domain in TAU3:
+        (tmp_path / domain).mkdir()
+        (tmp_path / domain / "results.json").write_text('{"simulations":[]}', encoding="utf8")
+    bank = tmp_path / "banking_knowledge" / "results.json"
+    item = dict(
+        termination_reason="infrastructure_error",
+        reward_info=None,
+        info={"error_type": "ContextWindowExceededError"},
+        trial=1,
+        task_id="1",
+    )
+
+    def put(path):
+        path.write_text(json.dumps({"simulations": [item]}), encoding="utf8")
+
+    put(bank)
+    assert list(tau3(tmp_path)) == [dict(id="1", group="banking_knowledge", trial=1, score=0)]
+    put(tmp_path / "retail" / "results.json")
+    with pytest.raises(ValueError, match="Incomplete simulation"):
+        list(tau3(tmp_path))
+    (tmp_path / "retail" / "results.json").write_text('{"simulations":[]}', encoding="utf8")
+    item["info"]["error_type"] = "ConnectionError"
+    put(bank)
+    with pytest.raises(ValueError, match="Incomplete simulation"):
+        list(tau3(tmp_path))

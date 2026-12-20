@@ -132,6 +132,13 @@ def run(a):
     elif a.cmd == "evaluate":
         from .evaluation import adapters
 
+        if a.faith_protocol and (a.benchmark != "faitheval_cf" or a.format != "answers"):
+            raise ValueError("Use --faith-protocol with --benchmark faitheval_cf --format answers")
+        if a.benchmark == "faitheval_cf" and a.format == "answers":
+            from .evaluation.faith import score_faith
+
+            write(a.output, score_faith(read_rows(a.input), protocol=a.faith_protocol))
+            return
         if a.format == "official":
             if a.benchmark == "tau3":
                 rows = adapters.tau3(a.input)
@@ -221,6 +228,11 @@ def main(argv=None):
             p.add_argument("right", type=Path)
         if cmd == "evaluate":
             p.add_argument("--benchmark", required=True, choices=SUITES)
+            p.add_argument(
+                "--faith-protocol",
+                choices=("first", "tail"),
+                help="FaithEval-CF answer parser for the corresponding checkpoint",
+            )
             p.add_argument("--input", type=Path, required=True)
             p.add_argument(
                 "--format", choices=["normalized", "official", "answers"], default="normalized"
