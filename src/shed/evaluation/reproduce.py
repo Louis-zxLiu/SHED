@@ -132,7 +132,7 @@ def reproduce(directory, *, paired=False):
             dict(model=r["model"], keep=int(r["keep"]), variant=r["variant"], avg=value)
         )
     draws, matched = _matched(records(root, "seeds.csv"), (128, 96))
-    _, references = _matched(records(root, "reference_sequences.csv"), (128,))
+    _, references = _matched(records(root, "reference_sequences.csv"), (128, 96))
     jac = {}
     for r in records(root, "jaccard.csv"):
         values = [float(r[f"layer_{i:02d}"]) for i in range(40)]

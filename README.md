@@ -44,7 +44,7 @@ Mean score (%) across AppWorld TGC, weighted ACEBench, AgentDojo benign micro ut
 | Qwen3.6 | 68.1 | 66.2 | 62.6 |
 | Qwen4 | 70.8 | 62.9 | 58.9 |
 
-In a separate three-seed study on Qwen3.6 and Qwen4, SHED ranked first on the four-benchmark mean in all 12 model, budget and seed combinations. At 50% pruning, it also ranked first in all six comparisons when the baselines used the same open-book reference sequences.
+On Qwen3.6 and Qwen4 at 50% and 62.5% pruning, SHED ranked first on the four-benchmark mean in all 12 model, budget and seed combinations. It also ranked first in all 12 comparisons when the baselines used the same open-book reference answers as SHED with uniform token weights.
 
 [Main results](results/main.csv) · [Ablations](results/ablations.csv) · [Seed study](results/seeds.csv) · [Matched references](results/reference_sequences.csv) · [Qwen4 extension](results/extension.csv)
 

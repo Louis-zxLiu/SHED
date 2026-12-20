@@ -89,13 +89,24 @@ def test_matched_comparisons():
     assert tuple(config["main"]["average"]) == INTERACTIVE
     assert INTERACTIVE == ("appworld_tgc", "ace_weighted", "dojo_benign_micro", "bfcl_mt")
     r = reproduce(ROOT / "results")
-    for key, count in [("matched_seeds", 4), ("matched_references", 2)]:
-        assert len(r[key]) == count
+    for key in ("matched_seeds", "matched_references"):
+        assert len(r[key]) == 4
         assert all(b["wins"] == b["wins_with_sgc"] == 3 for b in r[key])
-    assert [round(b["methods"]["SHED"]["mean"], 2) for b in r["matched_references"]] == [
-        65.64,
-        64.20,
-    ]
+    expected = {
+        ("qwen36", 128): (65.64, 1.06, "RCN", 0.58),
+        ("qwen36", 96): (61.70, 1.32, "RCN", 4.19),
+        ("qwen4", 128): (64.20, 1.26, "REAP", 2.67),
+        ("qwen4", 96): (62.19, 1.73, "REAP", 11.75),
+    }
+    for block in r["matched_references"]:
+        scores = block["methods"]
+        best = max((m for m in scores if m != "SHED"), key=lambda m: scores[m]["mean"])
+        assert (
+            round(scores["SHED"]["mean"], 2),
+            round(scores["SHED"]["sample_sd"], 2),
+            best,
+            round(scores[best]["paired_delta"], 2),
+        ) == expected[block["model"], block["keep"]]
     pairs = r["budget_pairs"]
     assert len(pairs) == 24
     assert all(x["closed_loss"] > max(x["open_loss"], x["avg_loss"]) for x in pairs)
@@ -113,9 +124,9 @@ def test_seed_coverage_and_ties():
 
     data = records(ROOT / "results", "reference_sequences.csv")
     with pytest.raises(ValueError, match="Duplicate"):
-        _matched(data + [data[0]], (128,))
+        _matched(data + [data[0]], (128, 96))
     with pytest.raises(ValueError, match="coverage"):
-        _matched(data[:-1], (128,))
+        _matched(data[:-1], (128, 96))
     for row in data:
         for name in (
             "appworld_sgc",
@@ -125,7 +136,7 @@ def test_seed_coverage_and_ties():
             "bfcl_mt",
         ):
             row[name] = "50"
-    _, tied = _matched(data, (128,))
+    _, tied = _matched(data, (128, 96))
     assert all(x["wins"] == x["wins_with_sgc"] == 0 for x in tied)
 
 
