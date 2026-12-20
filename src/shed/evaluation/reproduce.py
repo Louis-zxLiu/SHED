@@ -27,10 +27,10 @@ DRAW_SEEDS = (42, 256, 3407)
 FAMILIES = ("qwen36", "qwen4")
 
 
-def _average(row, *, use_tgc=False):
+def _average(row, *, use_sgc=False):
     scores = {k: float(row[k]) / 100 for k in INTERACTIVE}
-    if use_tgc:
-        scores["appworld_sgc"] = float(row["appworld_tgc"]) / 100
+    if use_sgc:
+        scores["appworld_tgc"] = float(row["appworld_sgc"]) / 100
     return 100 * interactive_avg(scores)
 
 
@@ -52,9 +52,9 @@ def _matched(rows, keeps):
     for m in FAMILIES:
         for k in keeps:
 
-            def scores(use_tgc):
+            def scores(use_sgc):
                 return {
-                    a: {s: _average(data[m, k, a, s], use_tgc=use_tgc) for s in DRAW_SEEDS}
+                    a: {s: _average(data[m, k, a, s], use_sgc=use_sgc) for s in DRAW_SEEDS}
                     for a in METHODS
                 }
 
@@ -80,7 +80,7 @@ def _matched(rows, keeps):
                     keep=k,
                     methods=methods,
                     wins=wins(values),
-                    wins_with_tgc=wins(scores(True)),
+                    wins_with_sgc=wins(scores(True)),
                 )
             )
     return data, summaries
@@ -124,7 +124,7 @@ def reproduce(directory, *, paired=False):
     ablations = []
     for r in records(root, "ablations.csv"):
         value = _average(
-            dict(zip(INTERACTIVE, [r["sgc"], r["ace"], r["dojo"], r["bfcl"]], strict=True))
+            dict(zip(INTERACTIVE, [r["tgc"], r["ace"], r["dojo"], r["bfcl"]], strict=True))
         )
         if not math.isclose(value, float(r["avg"]), abs_tol=1e-7):
             raise ValueError("Inconsistent ablation Avg")

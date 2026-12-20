@@ -7,7 +7,7 @@ from statistics import mean
 from ..calibration.data import normalize
 from .registry import MEMORY, SUITES, TAU3
 
-INTERACTIVE = ("appworld_sgc", "ace_weighted", "dojo_benign_micro", "bfcl_mt")
+INTERACTIVE = ("appworld_tgc", "ace_weighted", "dojo_benign_micro", "bfcl_mt")
 
 
 def rate(value):

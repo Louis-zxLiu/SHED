@@ -36,13 +36,13 @@ Use a local parent checkpoint and its matching statistics. [Prepare calibration 
 
 ## Results
 
-Mean score (%) across AppWorld SGC, weighted ACEBench, AgentDojo benign micro utility and BFCL v3 multi-turn accuracy, using the original calibration set.
+Mean score (%) across AppWorld TGC, weighted ACEBench, AgentDojo benign micro utility and BFCL v3 multi-turn accuracy, using the original calibration set.
 
 | Model | Parent | SHED 50% | SHED 62.5% |
 | --- | ---: | ---: | ---: |
-| Qwen3 | 43.2 | 42.0 | 33.5 |
-| Qwen3.6 | 62.7 | 62.7 | 58.1 |
-| Qwen4 | 68.4 | 57.4 | 54.9 |
+| Qwen3 | 46.9 | 45.7 | 36.5 |
+| Qwen3.6 | 68.1 | 66.2 | 62.6 |
+| Qwen4 | 70.8 | 62.9 | 58.9 |
 
 In a separate three-seed study on Qwen3.6 and Qwen4, SHED ranked first on the four-benchmark mean in all 12 model, budget and seed combinations. At 50% pruning, it also ranked first in all six comparisons when the baselines used the same open-book reference sequences.
 
