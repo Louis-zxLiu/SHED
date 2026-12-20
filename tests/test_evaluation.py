@@ -21,7 +21,7 @@ def test_suite_coverage():
             dojo_benign_micro=0.3,
             bfcl_mt=0.1,
         )
-    ) == pytest.approx(0.4)
+    ) == pytest.approx(0.3)
     assert qa_scores("The Pacific!", ["Pacific"])["em"] == 1
     with pytest.raises(ValueError):
         evaluate("memory", [])
@@ -56,9 +56,9 @@ def test_scenario():
 def test_paper_tables():
     r = reproduce(ROOT / "results", paired=True)
     json.dumps(r, allow_nan=False)
-    assert len(r["main"]) == 9 and len(r["ablations"]) == 24
-    assert [round(x["mean"], 2) for x in r["seeds"]] == [61.50, 57.77, 61.92, 58.04]
-    assert [round(x["sample_sd"], 2) for x in r["seeds"]] == [1.12, 0.85, 0.81, 1.83]
+    assert len(r["main"]) == 27 and len(r["ablations"]) == 24
+    assert [round(x["mean"], 2) for x in r["seeds"]] == [61.62, 57.42, 60.53, 56.84]
+    assert [round(x["sample_sd"], 2) for x in r["seeds"]] == [0.65, 0.77, 0.87, 2.14]
     assert [round(x["terminal"]["accuracy"], 2) for x in r["extension"]] == [
         41.80,
         41.80,
@@ -68,3 +68,52 @@ def test_paper_tables():
     assert [round(x["tau3"], 2) for x in r["extension"]] == [62.79, 62.95, 56.85, 50.75]
     assert [round(x["memory"], 2) for x in r["extension"]] == [64.30, 58.92, 52.90, 43.23]
     assert [round(x, 2) for x in r["paired"]["suites"]["terminal_192"][:3]] == [0, -4.49, 4.27]
+
+
+def test_matched_comparisons():
+    from statistics import mean
+    import tomllib
+
+    from shed.evaluation.metrics import INTERACTIVE
+
+    config = tomllib.loads((ROOT / "configs/evaluation.toml").read_text())
+    assert tuple(config["main"]["average"]) == INTERACTIVE
+    r = reproduce(ROOT / "results")
+    for key, count in [("matched_seeds", 4), ("matched_references", 2)]:
+        assert len(r[key]) == count
+        assert all(b["wins"] == b["wins_with_tgc"] == 3 for b in r[key])
+    assert [round(b["methods"]["SHED"]["mean"], 2) for b in r["matched_references"]] == [
+        60.93,
+        59.14,
+    ]
+    pairs = r["budget_pairs"]
+    assert len(pairs) == 24
+    assert all(x["closed_loss"] > max(x["open_loss"], x["avg_loss"]) for x in pairs)
+    for m, drops in [("qwen36", [5.36, 6.40, 14.75, 4.20]), ("qwen4", [7.61, 9.23, 7.78, 3.68])]:
+        for method, drop in zip(("REAP", "RCN", "HOPE", "SHED"), drops, strict=True):
+            sample = [x["avg_drop_pp"] for x in pairs if x["model"] == m and x["method"] == method]
+            assert len(sample) == 3 and round(mean(sample), 2) == drop
+    q4 = {x["method"]: x["avg"] for x in r["main"] if x["model"] == "Qwen4" and x["keep"] == 96}
+    assert round(q4["SHED"], 1) == 54.9
+    assert round(q4["SHED"] - max(q4[a] for a in q4 if a != "SHED"), 1) == 8.4
+
+
+def test_seed_coverage_and_ties():
+    from shed.evaluation.reproduce import _matched, records
+
+    data = records(ROOT / "results", "reference_sequences.csv")
+    with pytest.raises(ValueError, match="Duplicate"):
+        _matched(data + [data[0]], (128,))
+    with pytest.raises(ValueError, match="coverage"):
+        _matched(data[:-1], (128,))
+    for row in data:
+        for name in (
+            "appworld_sgc",
+            "appworld_tgc",
+            "ace_weighted",
+            "dojo_benign_micro",
+            "bfcl_mt",
+        ):
+            row[name] = "50"
+    _, tied = _matched(data, (128,))
+    assert all(x["wins"] == x["wins_with_tgc"] == 0 for x in tied)

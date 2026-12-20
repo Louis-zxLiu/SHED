@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "shed-pruning"
 version = "0.1.0"
-description = "SHED: Decoupling Parametric Knowledge from Agency in MoE Agents"
+description = "SHED: Decoupling Parametric Knowledge from Agentic Capabilities"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

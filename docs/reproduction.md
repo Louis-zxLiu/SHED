@@ -16,6 +16,8 @@ Release the generation GPU before collection if both stages use the same device.
 
 **Seed study.** Install `.[sampling]`. Run `shed sample --pool POOL --seed 3407 --output draw.jsonl` on the prepared [candidate pool](../src/shed/calibration/sampling.py). Match the generation and collection seeds for each draw (42, 3407, 256). The original draw and the new draw at seed 42 differ. [Checksums](../results/calibration.json) identify the inputs. Supply source data and model weights separately.
 
+**Matched reference sequences.** The separate 50% study uses the same two models and three draws. REAP, RCN and HOPE each recompute rankings from 832 procedural trajectories and 448 standardized open-book reference sequences with unit token weights. SHED uses the existing mask from the corresponding draw, with Context-PMI and its original 1,280-trajectory normalization. Each model is evaluated again. Keep these scores separate from the seed study.
+
 **Selection.** The paper fixes α = 0.85 and β = 0.20 across models and budgets after selection on Qwen3 evaluation data. The response multipliers and grounding scale are derived from each calibration. Use `shed select --help` for the five ablations. Export every budget from the full parent. Compare masks with `shed jaccard left.json right.json`.
 
 ## LLaDA2.2-mini

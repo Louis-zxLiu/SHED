@@ -1,6 +1,6 @@
 # SHED
 
-**Decoupling Parametric Knowledge from Agency in MoE Agents**
+**Decoupling Parametric Knowledge from Agentic Capabilities**
 
 SHED prunes routed experts without training. It scores how much each expert changes the normalized residual during procedural tasks and evidence-grounded reading, then keeps the highest-scoring experts in each layer.
 
@@ -36,14 +36,16 @@ Use a local parent checkpoint and its matching statistics. [Prepare calibration 
 
 ## Results
 
-Five-suite interactive average (%), using AppWorld SGC.
+Mean score (%) across AppWorld SGC, weighted ACEBench, AgentDojo benign micro utility and BFCL v3 multi-turn accuracy, using the original calibration set.
 
 | Model | Parent | SHED 50% | SHED 62.5% |
 | --- | ---: | ---: | ---: |
-| Qwen3 | 44.4 | 43.2 | 33.9 |
-| Qwen3.6 | 63.1 | 61.8 | 57.8 |
-| Qwen4 | 69.5 | 59.4 | 56.4 |
+| Qwen3 | 43.2 | 42.0 | 33.5 |
+| Qwen3.6 | 62.7 | 62.7 | 58.1 |
+| Qwen4 | 68.4 | 57.4 | 54.9 |
 
-[Main results](results/main.csv) · [Ablations](results/ablations.csv) · [Seed study](results/seeds.csv) · [Qwen4 extension](results/extension.csv)
+In a separate three-seed study on Qwen3.6 and Qwen4, SHED ranked first on the four-benchmark mean in all 12 model, budget and seed combinations. At 50% pruning, it also ranked first in all six comparisons when the baselines used the same open-book reference sequences.
+
+[Main results](results/main.csv) · [Ablations](results/ablations.csv) · [Seed study](results/seeds.csv) · [Matched references](results/reference_sequences.csv) · [Qwen4 extension](results/extension.csv)
 
 [MIT license](LICENSE) · [Citation](CITATION.cff) · [Third-party resources](THIRD_PARTY_NOTICES.md)

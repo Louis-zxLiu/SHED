@@ -6,7 +6,7 @@ seed = 42
 appworld_seed = 100
 judge_seed = 42
 simulator = "deepseek-flash"
-average = ["tau", "appworld_sgc", "ace_weighted", "dojo_benign_micro", "bfcl_mt"]
+average = ["appworld_sgc", "ace_weighted", "dojo_benign_micro", "bfcl_mt"]
 
 [seed_study]
 seeds = [42, 3407, 256]

@@ -22,29 +22,117 @@ def expand(hist):
     return np.repeat(h[:, :-1], h[:, -1], axis=0).T
 
 
+METHODS = ("REAP", "RCN", "HOPE", "SHED")
+DRAW_SEEDS = (42, 256, 3407)
+FAMILIES = ("qwen36", "qwen4")
+
+
+def _average(row, *, use_tgc=False):
+    scores = {k: float(row[k]) / 100 for k in INTERACTIVE}
+    if use_tgc:
+        scores["appworld_sgc"] = float(row["appworld_tgc"]) / 100
+    return 100 * interactive_avg(scores)
+
+
+def _matched(rows, keeps):
+    """Pair the four methods within each calibration draw, without pooling studies."""
+    data = {}
+    for row in rows:
+        key = row["model"], int(row["keep"]), row["method"], int(row["seed"])
+        if key in data:
+            raise ValueError(f"Duplicate seed result: {key}")
+        data[key] = row
+    expected = {
+        (m, k, a, seed) for m in FAMILIES for k in keeps for a in METHODS for seed in DRAW_SEEDS
+    }
+    if data.keys() != expected:
+        raise ValueError(f"Unexpected seed coverage: {data.keys() ^ expected}")
+
+    summaries = []
+    for m in FAMILIES:
+        for k in keeps:
+
+            def scores(use_tgc):
+                return {
+                    a: {s: _average(data[m, k, a, s], use_tgc=use_tgc) for s in DRAW_SEEDS}
+                    for a in METHODS
+                }
+
+            def wins(v):
+                return sum(
+                    v["SHED"][s] > max(v[a][s] for a in METHODS if a != "SHED") for s in DRAW_SEEDS
+                )
+
+            values = scores(False)
+            methods = {}
+            for a, vals in values.items():
+                diff = [values["SHED"][s] - vals[s] for s in DRAW_SEEDS]
+                methods[a] = dict(
+                    avg=vals,
+                    mean=mean(vals.values()),
+                    sample_sd=stdev(vals.values()),
+                    paired_delta=mean(diff),
+                    paired_sd=stdev(diff),
+                )
+            summaries.append(
+                dict(
+                    model=m,
+                    keep=k,
+                    methods=methods,
+                    wins=wins(values),
+                    wins_with_tgc=wins(scores(True)),
+                )
+            )
+    return data, summaries
+
+
+def _budget_pairs(data):
+    """Measure losses between budgets, including all methods and all matched seeds."""
+    pairs = []
+    for m in FAMILIES:
+        for method in METHODS:
+            for s in DRAW_SEEDS:
+                lo, hi = (data[m, k, method, s] for k in (128, 96))
+                cb = 1 - float(hi["closed_em"]) / float(lo["closed_em"])
+                ob = 1 - float(hi["open_em"]) / float(lo["open_em"])
+                drop = _average(lo) - _average(hi)
+                pairs.append(
+                    dict(
+                        model=m,
+                        method=method,
+                        seed=s,
+                        avg_drop_pp=drop,
+                        closed_loss=cb,
+                        open_loss=ob,
+                        avg_loss=drop / _average(lo),
+                    )
+                )
+    return pairs
+
+
 def reproduce(directory, *, paired=False):
     root = Path(directory)
 
-    def avg(r):
-        return 100 * interactive_avg({k: float(r[k]) / 100 for k in INTERACTIVE})
-
     main = []
     for row in records(root, "main.csv"):
-        value = avg(row)
+        value = _average(row)
         if not math.isclose(value, float(row["avg"]), abs_tol=1e-7):
             raise ValueError("Inconsistent main Avg")
-        main.append(dict(model=row["model"], keep=int(row["keep"]), avg=value))
+        main.append(
+            dict(model=row["model"], keep=int(row["keep"]), method=row["method"], avg=value)
+        )
     ablations = []
     for r in records(root, "ablations.csv"):
-        value = mean(float(r[k]) for k in ("tau", "sgc", "ace", "dojo", "bfcl"))
-        if abs(value - float(r["avg_sgc"])) > 0.001:
+        value = _average(
+            dict(zip(INTERACTIVE, [r["sgc"], r["ace"], r["dojo"], r["bfcl"]], strict=True))
+        )
+        if not math.isclose(value, float(r["avg"]), abs_tol=1e-7):
             raise ValueError("Inconsistent ablation Avg")
         ablations.append(
             dict(model=r["model"], keep=int(r["keep"]), variant=r["variant"], avg=value)
         )
-    draws = {}
-    for row in records(root, "seeds.csv"):
-        draws.setdefault((row["model"], int(row["keep"])), {})[int(row["seed"])] = avg(row)
+    draws, matched = _matched(records(root, "seeds.csv"), (128, 96))
+    _, references = _matched(records(root, "reference_sequences.csv"), (128,))
     jac = {}
     for r in records(root, "jaccard.csv"):
         values = [float(r[f"layer_{i:02d}"]) for i in range(40)]
@@ -52,7 +140,9 @@ def reproduce(directory, *, paired=False):
             raise ValueError("Check Jaccard values")
         jac.setdefault((r["family"], int(r["keep"])), []).append(mean(values))
     seeds = []
-    for (family, k), vals in draws.items():
+    for comparison in matched:
+        family, k = comparison["model"], comparison["keep"]
+        vals = comparison["methods"]["SHED"]["avg"]
         if set(vals) != {42, 3407, 256} or len(jac[family, k]) != 3:
             raise ValueError("Missing seed")
         seeds.append(
@@ -89,7 +179,15 @@ def reproduce(directory, *, paired=False):
         extension.append(
             dict(checkpoint=label, tau3=mean(tau.values()), memory=mean(mem.values()), terminal=tb)
         )
-    result = dict(main=main, ablations=ablations, seeds=seeds, extension=extension)
+    result = dict(
+        main=main,
+        ablations=ablations,
+        seeds=seeds,
+        extension=extension,
+        matched_seeds=matched,
+        matched_references=references,
+        budget_pairs=_budget_pairs(draws),
+    )
     if paired:
         from .paired import comparisons
 

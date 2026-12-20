@@ -11,6 +11,10 @@ shed evaluate --benchmark popqa --format answers --input predictions.jsonl
 
 The answers format uses `id`, `prediction` and `answers`. The default format accepts JSONL records with a unique string `id` and a `score` in [0, 1]. Use zero-based `trial` for repeated runs. Add `group` for domains, scenarios, memory backends, AgentDojo splits or BFCL v3 (`multi_turn` and `other`). Terminal results require explicitly verified outcomes.
 
-The interactive average weights τ-bench Pass¹, AppWorld SGC, weighted ACEBench, AgentDojo micro benign utility and BFCL v3 multi-turn accuracy equally. Report TGC separately. The extension uses four-domain and three-backend means. DeepSeek Flash serves as both user simulator and natural-language assertion judge for τ³.
+The interactive average (Avg) gives equal weight to AppWorld SGC, item-weighted ACEBench accuracy, AgentDojo benign micro utility and BFCL v3 multi-turn accuracy. All four inputs must be present. The legacy τ-bench adapter remains available for independent evaluations. The sensitivity check substitutes TGC for SGC and counts wins again.
+
+The original calibration study includes the parent and all four pruning methods at two budgets for each of three Qwen models. For ablations, use the full SHED run in the same ablation block as the reference. The three-seed study uses separate calibration draws. For each model and budget, compare methods within the same seed. A win requires a strictly higher Avg than every baseline. Standard deviations use the sample denominator. The budget comparison pairs 50% and 62.5% within each model, method and seed. A relative loss divides the change by the 50% score.
+
+The extension uses four-domain and three-backend means. DeepSeek Flash serves as both user simulator and natural-language assertion judge for τ³.
 
 `shed reproduce --paired` reports percentages and task-paired differences in percentage points. It keeps repeated trials together and reports sample standard deviations for the three calibration draws.
