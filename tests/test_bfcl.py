@@ -33,12 +33,10 @@ def test_bfcl_categories_and_official_headers(tmp_path, capsys):
         official(tmp_path)
 
 
-def test_coarse_bfcl_reports_micro_only():
+def test_bfcl_rejects_collapsed_categories_even_with_all_tasks():
     rows = [
         dict(id=str(i), group="multi_turn" if i < 800 else "other", score=int(i < 800))
         for i in range(4441)
     ]
-    scores = evaluate("bfcl", rows)
-    assert scores["multi_turn"] == 1
-    assert scores["all_micro"] == pytest.approx(800 / 4441)
-    assert "all" not in scores
+    with pytest.raises(ValueError, match="17 categories"):
+        evaluate("bfcl", rows)

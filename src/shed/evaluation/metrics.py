@@ -112,20 +112,18 @@ def evaluate(benchmark, rows):
             expected = TAU3
         elif benchmark == "agentdojo":
             expected = {"benign": 97, "attack": 949}
-        elif "other" in sizes or "multi_turn" in sizes:
-            expected = {"multi_turn": 800, "other": 3641}
         else:
             expected = bfcl.SIZES
         if sizes != expected:
+            if benchmark == "bfcl":
+                raise ValueError(
+                    "Coverage mismatch: BFCL v3 requires all 17 categories with exact counts"
+                )
             raise ValueError(f"Coverage mismatch, expected {expected}")
         scores = {k: mean(mean(t.values()) for t in g.values()) for k, g in groups.items()}
         if benchmark == "bfcl":
-            if "other" in scores:
-                # Coarse exports lack the categories needed for official Overall.
-                scores["all_micro"] = sum(scores[k] * n for k, n in sizes.items()) / spec.n
-            else:
-                return bfcl.aggregate(scores)
-        elif benchmark == "agentdojo":
+            return bfcl.aggregate(scores)
+        if benchmark == "agentdojo":
             scores["benign_micro"] = scores.pop("benign")
         else:
             scores[spec.metric] = mean(scores.values())
