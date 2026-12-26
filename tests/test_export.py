@@ -60,7 +60,7 @@ def test_physical_export(family, tmp_path):
     receipt = export_checkpoint(src, dst, family, mask, architecture=spec)
     assert receipt == verify_checkpoint(src, dst, family, mask, architecture=spec)
     output = {k: v for file in dst.glob("*.safetensors") for k, v in load_file(file).items()}
-    for i, v in enumerate(shards):
+    for v in shards:
         for k, t in v.items():
             if "shared_expert" in k:
                 assert torch.equal(t, output[k])

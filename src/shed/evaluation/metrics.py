@@ -41,7 +41,8 @@ def qa_scores(prediction, answers):
         )
     if not scores:
         raise ValueError("No nonempty reference answer")
-    return dict(zip(("em", "f1", "alias_contains"), map(max, zip(*scores)), strict=True))
+    best = map(max, zip(*scores, strict=True))
+    return dict(zip(("em", "f1", "alias_contains"), best, strict=True))
 
 
 def terminal(counts, trials=5):

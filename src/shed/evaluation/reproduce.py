@@ -79,22 +79,19 @@ def _matched(rows, keeps, *, protocol):
     if data.keys() != expected:
         raise ValueError(f"Unexpected seed coverage: {data.keys() ^ expected}")
 
+    def scores(model, keep, *, use_sgc=False):
+        return {
+            a: {s: _average(data[model, keep, a, s], use_sgc=use_sgc) for s in DRAW_SEEDS}
+            for a in METHODS
+        }
+
+    def wins(v):
+        return sum(v["SHED"][s] > max(v[a][s] for a in METHODS if a != "SHED") for s in DRAW_SEEDS)
+
     summaries = []
     for m in FAMILIES:
         for k in keeps:
-
-            def scores(use_sgc):
-                return {
-                    a: {s: _average(data[m, k, a, s], use_sgc=use_sgc) for s in DRAW_SEEDS}
-                    for a in METHODS
-                }
-
-            def wins(v):
-                return sum(
-                    v["SHED"][s] > max(v[a][s] for a in METHODS if a != "SHED") for s in DRAW_SEEDS
-                )
-
-            values = scores(False)
+            values = scores(m, k)
             methods = {}
             for a, vals in values.items():
                 diff = [values["SHED"][s] - vals[s] for s in DRAW_SEEDS]
@@ -111,7 +108,7 @@ def _matched(rows, keeps, *, protocol):
                     keep=k,
                     methods=methods,
                     wins=wins(values),
-                    wins_with_sgc=wins(scores(True)),
+                    wins_with_sgc=wins(scores(m, k, use_sgc=True)),
                 )
             )
     return data, summaries
