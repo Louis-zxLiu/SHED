@@ -63,10 +63,12 @@ def _average(row, *, use_sgc=False):
     return 100 * interactive_avg(scores)
 
 
-def _matched(rows, keeps):
+def _matched(rows, keeps, *, protocol):
     """Pair the four methods within each calibration draw, without pooling studies."""
     data = {}
     for row in rows:
+        if row.get("protocol") != protocol:
+            raise ValueError(f"Seed study protocol mismatch: expected {protocol}")
         key = row["model"], int(row["keep"]), row["method"], int(row["seed"])
         if key in data:
             raise ValueError(f"Duplicate seed result: {key}")
@@ -172,8 +174,10 @@ def reproduce(directory=None, *, paired=False):
         ablations.append(
             dict(model=r["model"], keep=int(r["keep"]), variant=r["variant"], avg=value)
         )
-    draws, matched = _matched(records(root, "seeds.csv"), (128, 96))
-    _, references = _matched(records(root, "reference_sequences.csv"), (128, 96))
+    draws, matched = _matched(records(root, "seeds.csv"), (128, 96), protocol="parent_generated")
+    _, references = _matched(
+        records(root, "reference_sequences.csv"), (128, 96), protocol="matched_reference"
+    )
     jac = {}
     pairs = set(combinations(DRAW_SEEDS, 2))
     for r in records(root, "jaccard.csv"):

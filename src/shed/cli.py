@@ -83,17 +83,12 @@ def run(a):
             traces = read_rows(a.trajectories)
             model = load_parent(a.model, a.family, a.device, trust_remote_code=a.trust_remote_code)
             stats = collect(model, tok, rows, traces, a.family, a.seed)
-            stats.save(a.output)
-            write(
-                a.output.with_suffix(a.output.suffix + ".json"),
-                dict(
-                    family=a.family,
-                    seed=a.seed,
-                    domains=stats.domains,
-                    calibration_sha256=hashlib.sha256(a.calibration.read_bytes()).hexdigest(),
-                    trajectories_sha256=hashlib.sha256(a.trajectories.read_bytes()).hexdigest(),
-                    stats_sha256=hashlib.sha256(a.output.read_bytes()).hexdigest(),
-                ),
+            stats.save(
+                a.output,
+                family=a.family,
+                seed=a.seed,
+                calibration_sha256=hashlib.sha256(a.calibration.read_bytes()).hexdigest(),
+                trajectories_sha256=hashlib.sha256(a.trajectories.read_bytes()).hexdigest(),
             )
     elif a.cmd == "probe":
         write(a.output, preferences(Statistics.load(a.stats, family=a.family)))

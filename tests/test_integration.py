@@ -70,8 +70,8 @@ def test_native_pipeline(monkeypatch, tmp_path):
     assert stats.mass[10] == 3 and stats.mass[11] == 2
     assert (stats.routes.sum(axis=-1) == np.array([[8], [24]])).all()
     statfile = tmp_path / "stats.npz"
-    stats.save(statfile)
     monkeypatch.setitem(MODELS, "qwen3", arch)
+    stats.save(statfile)
     ckpt = tmp_path / "parent"
     ckpt.mkdir()
     (ckpt / "config.json").write_text(json.dumps({"num_experts": 4, "num_experts_per_tok": 2}))

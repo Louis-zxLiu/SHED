@@ -1,4 +1,5 @@
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -12,10 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_suite_coverage():
     assert SUITES["swe_common"].n == 93
-    assert len(SUITES) == 17
+    assert len(SUITES) == 16
+    assert "tau" not in SUITES
+    assert SUITES["tau3"].n == 375
     assert interactive_avg(
         dict(
-            tau=0.8,
             appworld_sgc=0.2,
             appworld_tgc=0.9,
             ace_weighted=0.6,
@@ -26,8 +28,8 @@ def test_suite_coverage():
     assert qa_scores("The Pacific!", ["Pacific"])["em"] == 1
     with pytest.raises(ValueError):
         evaluate("memory", [])
-    with pytest.raises(ValueError):
-        evaluate("tau", [dict(id="1", score=1)] * 165)
+    with pytest.raises(ValueError, match="Duplicate"):
+        evaluate("tau3", [dict(id="1", group="airline", score=1)] * 2)
     with pytest.raises(ValueError):
         evaluate("terminal", [dict(id="1", score=0)])
     assert terminal([0, 1, 5])["pass@5"] == pytest.approx(2 / 3)
@@ -129,8 +131,6 @@ def test_matched_comparisons():
 
 @pytest.mark.parametrize("filename", ["main.csv", "ablations.csv", "jaccard.csv", "extension.csv"])
 def test_incomplete_tables(tmp_path, filename):
-    import shutil
-
     root = tmp_path / "results"
     shutil.copytree(ROOT / "results", root)
     path = root / filename
@@ -168,9 +168,9 @@ def test_seed_coverage_and_ties():
 
     data = records(ROOT / "results", "reference_sequences.csv")
     with pytest.raises(ValueError, match="Duplicate"):
-        _matched(data + [data[0]], (128, 96))
+        _matched(data + [data[0]], (128, 96), protocol="matched_reference")
     with pytest.raises(ValueError, match="coverage"):
-        _matched(data[:-1], (128, 96))
+        _matched(data[:-1], (128, 96), protocol="matched_reference")
     for row in data:
         for name in (
             "appworld_sgc",
@@ -180,8 +180,24 @@ def test_seed_coverage_and_ties():
             "bfcl_mt",
         ):
             row[name] = "50"
-    _, tied = _matched(data, (128, 96))
+    _, tied = _matched(data, (128, 96), protocol="matched_reference")
     assert all(x["wins"] == x["wins_with_sgc"] == 0 for x in tied)
+
+
+@pytest.mark.parametrize("filename", ["seeds.csv", "reference_sequences.csv"])
+def test_seed_protocol_is_required_on_every_row(tmp_path, filename):
+    root = tmp_path / "results"
+    shutil.copytree(ROOT / "results", root)
+    path = root / filename
+    other = root / (
+        "seeds.csv" if filename == "reference_sequences.csv" else "reference_sequences.csv"
+    )
+    rows = path.read_text().splitlines()
+    other_rows = other.read_text().splitlines()
+    for invalid in (other_rows, rows[:-1] + [other_rows[-1]], [s.rsplit(",", 1)[0] for s in rows]):
+        path.write_text("\n".join(invalid) + "\n")
+        with pytest.raises(ValueError, match="protocol mismatch"):
+            reproduce(root)
 
 
 def test_faith_protocols():

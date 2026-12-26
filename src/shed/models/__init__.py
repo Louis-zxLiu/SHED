@@ -1,6 +1,6 @@
 """Model contracts are explicit. A budget always counts routed experts."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -25,11 +25,25 @@ MODELS = {
     ),
 }
 
+# Identical routed shapes, distinct checkpoints and calibration statistics.
+MODELS["cascade3"] = replace(MODELS["nemotron"], model_id="nvidia/Nemotron-Labs-Cascade-3-30B-A3B")
+NEMOTRON_FAMILIES = ("nemotron", "cascade3")
+
+# The two 40-layer Qwen models have indistinguishable expert dimensions.
+QWEN_MOE_TYPES = {"qwen36": "qwen3_5_moe", "qwen4": "qwen4_moe"}
+
 LLADA_BLOCK_SIZE = 32
 LLADA_CAPACITY = 48
 LLADA_MASK = 156895
 LLADA_EOS = 156892
 LLADA_ROLE_END = 156900
+
+
+def check_parent_type(family, config):
+    if family in QWEN_MOE_TYPES:
+        expected = QWEN_MOE_TYPES[family]
+        if config.get("model_type") != expected:
+            raise ValueError(f"{family} requires parent model_type={expected}")
 
 
 def validate_llada_config(cfg, spec):

@@ -37,7 +37,19 @@ def normalize(text):
     return " ".join(re.sub(r"\b(a|an|the)\b", " ", text).split())
 
 
+def validate_answers(answers):
+    """Validate aliases before iterating so a string cannot become one answer per letter."""
+    if (
+        not isinstance(answers, list)
+        or not answers
+        or any(not isinstance(answer, str) or not answer.strip() for answer in answers)
+    ):
+        raise ValueError("answers must be a nonempty list of nonempty strings")
+    return [answer.strip() for answer in answers]
+
+
 def reference(row, *, family=None):
+    answers = validate_answers(row.get("answers"))
     if "context" in row and "question" in row:
         context, question = row["context"], row["question"]
     else:
@@ -60,8 +72,7 @@ def reference(row, *, family=None):
     if family != "llada22":
         context = context.strip()
     question = question.strip()
-    answers = [s.strip() for s in row["answers"] if s and s.strip()]
-    if not answers or not question or not context.strip():
+    if not question or not context.strip():
         raise ValueError("Missing reference data")
     content = " " + normalize(context) + " "
     answer = next(

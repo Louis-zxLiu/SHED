@@ -15,11 +15,13 @@ shed evaluate --benchmark popqa --format answers --input predictions.jsonl
 - **BFCL v3.** Point to one model's directory containing 17 `BFCL_v3_*_score.json` files. The reader checks each header. The [v3 protocol](https://gorilla.cs.berkeley.edu/blogs/13_bfcl_v3_multi_turn.html) weights Non-Live, Live and Multi-Turn equally. Within Non-Live the three Simple languages share one category. Live uses item counts and Multi-Turn averages four subsets.
 - **Normalized JSONL.** Each record has a unique task `id` within its group, a `score` from 0 to 1, and a zero-based `trial` for repeated runs. Set `group` for scenarios, domains, memory backends and AgentDojo splits. BFCL v3 requires all [17 category names and item counts](../src/shed/evaluation/bfcl.py) across 4,441 binary outcomes.
 - **Execution.** Terminal-Bench and SWE-bench-Common require binary scores and `verified: true`. Use the 93-task intersection of the Lite and Verified test splits for SWE-bench-Common. The CLI checks counts. The caller must supply the correct task IDs.
-- **QA.** Answers JSONL uses `id`, `prediction` and `answers` for PopQA, TriviaQA and HotpotQA.
+- **QA.** For PopQA, TriviaQA and HotpotQA, supply `id`, `prediction` and a nonempty list of answer strings, e.g. `"answers": ["Paris"]`.
 
 ## Paper metrics
 
-Avg weights AppWorld TGC, item-weighted ACEBench accuracy, AgentDojo benign micro utility and BFCL v3 multi-turn accuracy equally. We also report wins with AppWorld SGC. A win requires beating all baselines within the same model, budget and seed. The two [seed](../results/seeds.csv) and [matched-reference](../results/reference_sequences.csv) studies are evaluated separately. SD uses the sample denominator.
+Avg weights AppWorld TGC, item-weighted ACEBench accuracy, AgentDojo benign micro utility and BFCL v3 multi-turn accuracy equally. We also report wins with AppWorld SGC. A win requires beating all baselines within the same model, budget and seed. SD uses the sample denominator.
+
+Each row must identify its calibration protocol. Use `parent_generated` in [seeds.csv](../results/seeds.csv) and `matched_reference` in [reference_sequences.csv](../results/reference_sequences.csv). Each file covers four methods, two models, two budgets and three seeds.
 
 Table 31 pairs each pruned model with its parent by task. [Count histograms](../results/paired_counts.json) keep the four checkpoints aligned without storing task text. We resample within each τ³ domain, keep memory backends together per question, and keep all attempts on one task together. Holm correction covers 12 suite comparisons and separately 9 memory-backend contrasts. Reported confidence intervals are unadjusted.
 

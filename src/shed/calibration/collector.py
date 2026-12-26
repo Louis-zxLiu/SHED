@@ -6,8 +6,7 @@ from torch.nn import functional as F
 from ..core import Statistics
 from ..core.displacement import displacement_squared
 from ..core.grounding import context_pmi
-from ..models import MODELS
-from ..models import llada
+from ..models import MODELS, NEMOTRON_FAMILIES, llada
 from ..models.routing import RoutedBlock
 from .data import reference, render, stops
 
@@ -38,7 +37,7 @@ class Collector:
         self.text = model.model.language_model if family in ("qwen36", "qwen4") else model.model
         self.head = model.lm_head
         self.blocks = self.text.layers
-        self.attr = "mixer" if family == "nemotron" else "mlp"
+        self.attr = "mixer" if family in NEMOTRON_FAMILIES else "mlp"
         self.device = next(
             getattr(self.blocks[self.spec.layers[0]], self.attr).gate.parameters()
         ).device
@@ -65,7 +64,7 @@ class Collector:
                 if last
                 else self.blocks[index + 1].attn_hyper_connection
             ).hc_norm
-        if self.family == "nemotron":
+        if self.family in NEMOTRON_FAMILIES:
             return self.text.norm_f if last else self.blocks[index + 1].norm
         return self.text.norm if last else self.blocks[index + 1].input_layernorm
 
@@ -223,7 +222,9 @@ class Collector:
 
     def export(self):
         d1, d2, c1, c2 = self.moments.cpu().numpy()
-        return Statistics(d1, d2, self.mass.cpu().numpy(), c1, c2, self.routes.cpu().numpy())
+        return Statistics(
+            d1, d2, self.mass.cpu().numpy(), c1, c2, self.routes.cpu().numpy(), family=self.family
+        )
 
 
 @torch.inference_mode()

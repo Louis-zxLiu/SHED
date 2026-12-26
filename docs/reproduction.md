@@ -2,7 +2,7 @@
 
 ## Qwen3 on CPU
 
-[The example statistics](../examples/qwen3.npz) contain per-expert sums and routing counts for the original Qwen3-30B-A3B-Instruct-2507 calibration. They contain no prompts, token IDs, trajectories or checkpoint weights. The [sidecar](../examples/qwen3.npz.json) identifies the calibration, domain order and file digest.
+[The example statistics](../examples/qwen3.npz) contain per-expert sums and routing counts for the original Qwen3-30B-A3B-Instruct-2507 calibration. Keep the [metadata file](../examples/qwen3.npz.json) next to the archive. Neither file contains prompts, token IDs, trajectories or checkpoint weights.
 
 ```bash
 shed probe --family qwen3 --stats examples/qwen3.npz --output preferences.json
@@ -26,7 +26,9 @@ shed collect --family qwen3 --model "$PARENT" --calibration calibration.jsonl --
 shed select --family qwen3 --stats stats.npz --config configs/shed.toml --output plan.json
 ```
 
-Each JSONL record needs a unique `uid`, a `domain`, chat `messages` and optional `tools`. QA records also supply `context`, `question` and `answers`. The original split uses 320 fc, 256 code, 256 math, 256 nq_open and 192 squad prompts. Pass `--custom` to both generation and collection for different counts.
+Each JSONL record needs a unique `uid`, a `domain`, chat `messages` and optional `tools`. For QA, supply `answers` as a nonempty list of nonblank strings, e.g. `["Paris"]`. Provide `context` and `question` explicitly or use the study's [NQ-Open and SQuAD message formats](../src/shed/calibration/data.py). The original split uses 320 fc, 256 code, 256 math, 256 nq_open and 192 squad prompts. Pass `--custom` to both generation and collection for different counts.
+
+`shed collect` writes `stats.npz` and `stats.npz.json` together. The loader checks format version 1, model family and ID, domain order, all 12 prompt/action segments and the archive SHA-256. Use `stats.save(path, family="qwen3")` for programmatically constructed statistics. Regenerate incomplete statistics from the corresponding parent and calibration data.
 
 | Family | Checkpoint | Routed per layer | Active per token |
 | --- | --- | ---: | ---: |
@@ -34,7 +36,8 @@ Each JSONL record needs a unique `uid`, a `domain`, chat `messages` and optional
 | qwen36 | Qwen3.6-35B-A3B | 256 | 8 |
 | qwen4 | Qwen4-35B-A3B | 256 | 8 |
 | llada22 | LLaDA2.2-mini | 256 | 8 |
-| nemotron | Nemotron-3-Nano or Nemotron-Labs Cascade-3, 30B-A3B | 128 | 6 |
+| nemotron | NVIDIA-Nemotron-3-Nano-30B-A3B-BF16 | 128 | 6 |
+| cascade3 | Nemotron-Labs-Cascade-3-30B-A3B | 128 | 6 |
 
 For Qwen3.6, Qwen4 and Nemotron, replace `--native` with `--endpoint "$BASE_URL" --served-model "$MODEL_ID"`. Use a trusted local or HTTPS vLLM endpoint ending in `/v1`. Collect separate statistics for each checkpoint even when architectures match. Only enable remote code after reviewing the local model files.
 

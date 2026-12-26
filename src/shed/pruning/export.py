@@ -13,7 +13,7 @@ from safetensors.torch import save_file
 
 from ..core import mask_hash
 from ..core.selection import validate_mask
-from ..models import MODELS, validate_llada_config
+from ..models import MODELS, NEMOTRON_FAMILIES, check_parent_type, validate_llada_config
 
 INDEX = "model.safetensors.index.json"
 NATIVE_MODULES = {
@@ -62,8 +62,9 @@ def shards(path):
 def layout(parent, family, mask, spec):
     """Map parent tensor names to compact names and optional row selections."""
     config = load(parent / "config.json")
+    check_parent_type(family, config)
     cfg = config.get("text_config", config)
-    nemo = family == "nemotron"
+    nemo = family in NEMOTRON_FAMILIES
     if family == "llada22":
         validate_llada_config(cfg, spec)
     nkey = "n_routed_experts" if nemo else "num_experts"
@@ -110,7 +111,7 @@ def layout(parent, family, mask, spec):
                     raise ValueError(f"Missing {key}")
                 changes[key] = (key, row)
         else:
-            if family not in ("qwen3", "nemotron", "llada22"):
+            if not nemo and family not in ("qwen3", "llada22"):
                 raise ValueError("Expected fused experts")
             mapping = {old: new for new, old in enumerate(row)}
             parts = ["up_proj", "down_proj"] if nemo else ["up_proj", "gate_proj", "down_proj"]

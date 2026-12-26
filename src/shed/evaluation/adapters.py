@@ -45,7 +45,7 @@ def qa(predictions, metric):
     if metric not in ("em", "f1", "alias_contains"):
         raise ValueError("Unknown QA metric")
     for row in predictions:
-        yield dict(id=row["id"], score=qa_scores(row["prediction"], row["answers"])[metric])
+        yield dict(id=row["id"], score=qa_scores(row["prediction"], row.get("answers"))[metric])
 
 
 def memory(headers):

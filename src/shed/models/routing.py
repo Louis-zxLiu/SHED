@@ -4,6 +4,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from . import NEMOTRON_FAMILIES
+
 
 def routed_parts(x, ids, bank, nemotron, grouped, *, stable=True):
     """Evaluate only selected experts, then restore token and routing-slot order."""
@@ -62,7 +64,7 @@ class RoutedBlock(nn.Module):
     def forward(self, hidden_states):
         block = self.original
         x = hidden_states.reshape(-1, hidden_states.shape[-1])
-        nemo = self.family == "nemotron"
+        nemo = self.family in NEMOTRON_FAMILIES
         if self.family == "qwen3" and isinstance(block.gate, nn.Linear):
             logits = block.gate(x)
             w, ids = logits.float().softmax(dim=-1).topk(block.top_k, dim=-1)

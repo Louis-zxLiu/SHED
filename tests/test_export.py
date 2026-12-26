@@ -8,7 +8,7 @@ from shed.models import Architecture
 from shed.pruning.export import export_checkpoint, verify_checkpoint
 
 
-@pytest.mark.parametrize("family", ["qwen3", "qwen36", "qwen4", "nemotron"])
+@pytest.mark.parametrize("family", ["qwen3", "qwen36", "qwen4", "nemotron", "cascade3"])
 def test_physical_export(family, tmp_path):
     src = tmp_path / "parent"
     src.mkdir()
@@ -16,9 +16,13 @@ def test_physical_export(family, tmp_path):
     spec = Architecture("", (0, 1), 4, 2)
     mask = [[1, 2], [0, 3]]
     config = dict(num_experts_per_tok=2)
-    config["n_routed_experts" if family == "nemotron" else "num_experts"] = 4
+    nemo = family in ("nemotron", "cascade3")
+    config["n_routed_experts" if nemo else "num_experts"] = 4
     nested = family in ["qwen36", "qwen4"]
-    (src / "config.json").write_text(json.dumps({"text_config": config} if nested else config))
+    if nested:
+        kind = "qwen4_moe" if family == "qwen4" else "qwen3_5_moe"
+        config = {"model_type": kind, "text_config": config}
+    (src / "config.json").write_text(json.dumps(config))
     shards = [{}, {}]
     for i in spec.layers:
         prefix = (
@@ -30,7 +34,7 @@ def test_physical_export(family, tmp_path):
         )
         shards[0][prefix + "gate.weight"] = torch.randn(4, 8)
         shards[1][prefix + "shared_expert.weight"] = torch.randn(4, 8)
-        if family == "nemotron":
+        if nemo:
             shards[0][prefix + "gate.e_score_correction_bias"] = torch.arange(4)
         if nested:
             for key in ("gate_up_proj", "down_proj"):
@@ -38,9 +42,7 @@ def test_physical_export(family, tmp_path):
         else:
             for idx in range(4):
                 for key in (
-                    ["up_proj", "down_proj"]
-                    if family == "nemotron"
-                    else ["gate_proj", "up_proj", "down_proj"]
+                    ["up_proj", "down_proj"] if nemo else ["gate_proj", "up_proj", "down_proj"]
                 ):
                     shards[idx % 2][prefix + f"experts.{idx}.{key}.weight"] = torch.full(
                         (2, 3), idx
@@ -50,6 +52,11 @@ def test_physical_export(family, tmp_path):
         save_file(v, src / f"{i}.safetensors")
         weight_map.update({k: f"{i}.safetensors" for k in v})
     (src / "model.safetensors.index.json").write_text(json.dumps(dict(weight_map=weight_map)))
+    if nested:
+        other = "qwen4" if family == "qwen36" else "qwen36"
+        with pytest.raises(ValueError, match="model_type"):
+            export_checkpoint(src, dst, other, mask, architecture=spec)
+        assert not dst.exists()
     receipt = export_checkpoint(src, dst, family, mask, architecture=spec)
     assert receipt == verify_checkpoint(src, dst, family, mask, architecture=spec)
     output = {k: v for file in dst.glob("*.safetensors") for k, v in load_file(file).items()}

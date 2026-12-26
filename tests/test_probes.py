@@ -45,8 +45,8 @@ def test_probe_cli(tmp_path):
 
 
 def test_share_gap_and_tie_breaks():
-    moment = np.ones((10, 1, 4))
-    stats = Statistics(moment, moment, np.ones(10), routes=[[[6, 3, 3, 0]], [[0, 1, 1, 2]]])
+    moment = np.ones((12, 1, 4))
+    stats = Statistics(moment, moment, np.ones(12), routes=[[[6, 3, 3, 0]], [[0, 1, 1, 2]]])
     data = preferences(stats)
     np.testing.assert_allclose(data["gap"], [[0.5, 0, 0, -0.5]])
     np.testing.assert_allclose(data["relative_qa_activation"], [[4 / 3, 1, 1, 0]])
@@ -55,17 +55,71 @@ def test_share_gap_and_tie_breaks():
     assert intervention(stats, 2, "prune_rand") == intervention(stats, 2, "prune_rand", seed=42)
 
 
-def test_old_statistics_still_load(tmp_path):
+def test_reject_ten_segments():
     x = np.ones((10, 1, 4))
-    path = tmp_path / "old.npz"
-    Statistics(x, x, np.ones(10)).save(path)
-    old = Statistics.load(path)
+    with pytest.raises(ValueError, match="12 segments"):
+        Statistics(x, x, np.ones(10))
+
+
+def test_probe_requires_routing_counts():
+    x = np.ones((12, 1, 4))
     with pytest.raises(ValueError, match="Routing counts"):
-        preferences(old)
+        preferences(Statistics(x, x, np.ones(12)))
     with pytest.raises(ValueError, match="both QA"):
-        intervention(Statistics(x, x, np.ones(10), routes=np.zeros((2, 1, 4))), 3, "prune_qa")
+        intervention(Statistics(x, x, np.ones(12), routes=np.zeros((2, 1, 4))), 3, "prune_qa")
     with pytest.raises(ValueError, match="route counts"):
-        Statistics(x, x, np.ones(10), routes=np.ones((1, 1, 4)))
+        Statistics(x, x, np.ones(12), routes=np.ones((1, 1, 4)))
+
+
+@pytest.mark.parametrize(
+    "family,other,shape", [("qwen36", "qwen4", (40, 256)), ("nemotron", "cascade3", (23, 128))]
+)
+def test_same_shape_is_not_same_model(tmp_path, family, other, shape):
+    x = np.ones((12, *shape))
+    path = tmp_path / "stats.npz"
+    stats = Statistics(x, x, np.ones(12))
+    stats.save(path, family=family)
+    loaded = Statistics.load(path)
+    loaded.check_family(family)
+    with pytest.raises(ValueError, match="provenance"):
+        Statistics.load(path, family=other)
+    with pytest.raises(ValueError, match="provenance"):
+        loaded.save(tmp_path / "mislabeled.npz", family=other)
+    with pytest.raises(ValueError, match="provenance"):
+        plan(loaded, other, 0.5, 0.85, 0.20, "shed")
+    with pytest.raises(FileExistsError):
+        loaded.save(path)
+
+
+@pytest.mark.parametrize(
+    "field", ["format_version", "family", "model", "domains", "segments", "stats_sha256"]
+)
+def test_stats_require_complete_metadata(tmp_path, field):
+    path = tmp_path / "stats.npz"
+    path.write_bytes(QWEN3.read_bytes())
+    with pytest.raises(ValueError, match="Missing statistics metadata"):
+        Statistics.load(path, family="qwen3")
+    meta = json.loads(QWEN3.with_suffix(".npz.json").read_bytes())
+    del meta[field]
+    path.with_suffix(".npz.json").write_text(json.dumps(meta))
+    with pytest.raises(ValueError):
+        Statistics.load(path)
+
+
+@pytest.mark.parametrize("field", ["format_version", "model", "segments"])
+def test_stats_reject_relabeling(tmp_path, field):
+    path = tmp_path / "stats.npz"
+    path.write_bytes(QWEN3.read_bytes())
+    meta = json.loads(QWEN3.with_suffix(".npz.json").read_bytes())
+    if field == "segments":
+        meta[field][-2:] = ["cb_know_prompt", "cb_know_action"]
+    elif field == "model":
+        meta[field] = "unrelated-checkpoint"
+    else:
+        meta[field] = 0
+    path.with_suffix(".npz.json").write_text(json.dumps(meta))
+    with pytest.raises(ValueError):
+        Statistics.load(path, family="qwen3")
 
 
 def test_stats_reject_wrong_segment_semantics(tmp_path):

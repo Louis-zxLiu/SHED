@@ -1,6 +1,11 @@
 """Load a local parent without writing into its directory."""
 
+import json
+from pathlib import Path
+
 import torch
+
+from . import MODELS, NEMOTRON_FAMILIES, check_parent_type, validate_llada_config
 
 
 def qwen4_map(config, device):
@@ -39,15 +44,12 @@ def qwen4_map(config, device):
 def load_parent(path, family, device="cuda:0", *, trust_remote_code=False):
     import transformers as hf
 
+    config = json.loads((Path(path) / "config.json").read_bytes())
+    check_parent_type(family, config)
     if family == "llada22":
-        import json
-        from pathlib import Path
-
-        from . import MODELS, validate_llada_config
-
         if not trust_remote_code:
             raise ValueError("Review the local LLaDA model code and enable --trust-remote-code")
-        validate_llada_config(json.loads((Path(path) / "config.json").read_bytes()), MODELS[family])
+        validate_llada_config(config, MODELS[family])
         model, info = hf.AutoModelForCausalLM.from_pretrained(
             path,
             trust_remote_code=True,
@@ -62,7 +64,7 @@ def load_parent(path, family, device="cuda:0", *, trust_remote_code=False):
         model.config.use_cache = False
         return model.eval().requires_grad_(False)
 
-    if family == "nemotron":
+    if family in NEMOTRON_FAMILIES:
         from .nemotron import load
 
         return load(path, device)

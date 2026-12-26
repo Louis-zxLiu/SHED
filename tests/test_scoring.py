@@ -55,9 +55,9 @@ def test_ties_and_overlap():
 
 
 def test_cli(tmp_path):
-    x = np.random.default_rng(42).random((10, 40, 256))
+    x = np.random.default_rng(42).random((12, 40, 256))
     stats = tmp_path / "stats.npz"
-    Statistics(x, x**2, np.ones(10)).save(stats)
+    Statistics(x, x**2, np.ones(12)).save(stats, family="qwen4")
     masks = []
     for ratio in [0.25, 0.5, 0.625]:
         path = tmp_path / f"{ratio}.json"

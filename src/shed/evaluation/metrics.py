@@ -4,7 +4,7 @@ import math
 from collections import Counter, defaultdict
 from statistics import mean
 
-from ..calibration.data import normalize
+from ..calibration.data import normalize, validate_answers
 from . import bfcl
 from .registry import MEMORY, SUITES, TAU3
 
@@ -26,7 +26,7 @@ def qa_scores(prediction, answers):
     pred = normalize(prediction)
     ps = pred.split()
     scores = []
-    for answer in answers:
+    for answer in validate_answers(answers):
         gold = normalize(answer)
         if not gold:
             continue

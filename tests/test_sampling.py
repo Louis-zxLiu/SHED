@@ -32,6 +32,25 @@ def test_reference_selection():
     assert c == "island" and "small island" in a and "small island" not in b
 
 
+@pytest.mark.parametrize("answers", ["Paris", None, [], [""], [" "], ["Paris", 42], {"Paris": 1}])
+def test_qa_rejects_invalid_aliases(answers):
+    from shed.evaluation import qa_scores
+
+    with pytest.raises(ValueError, match="nonempty list"):
+        reference(dict(context="Paris", question="Which city?", answers=answers))
+    with pytest.raises(ValueError, match="nonempty list"):
+        qa_scores("P", answers)
+
+
+def test_reference_in_chat_messages():
+    row = dict(
+        domain="nq_open",
+        messages=[{"content": "Reference:\nParis\n\nWhich city?"}],
+        answers=["Paris"],
+    )
+    assert reference(row)[2] == "Paris"
+
+
 def test_resume(monkeypatch, tmp_path):
     class Tiny:
         eos_token_id = 7

@@ -27,7 +27,6 @@ MAIN = {
         200, "asr", "https://github.com/centerforaisafety/HarmBench", lower=True
     ),
     "xstest": Benchmark(250, "orr", "https://aclanthology.org/2024.naacl-long.301/", lower=True),
-    "tau": Benchmark(165, "pass@1", "https://github.com/sierra-research/tau-bench"),
     "appworld": Benchmark(168, "tgc", "https://github.com/StonyBrookNLP/appworld"),
     "acebench": Benchmark(1023, "weighted", "https://arxiv.org/abs/2501.12851"),
     "agentdojo": Benchmark(97, "benign_micro", "https://github.com/ethz-spylab/agentdojo"),
