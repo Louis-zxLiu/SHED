@@ -38,3 +38,12 @@ backends = ["key_value","vector","recursive_summary"]
 version = "2.1"
 trials = 5
 tasks = 89
+temperature = 0.7
+
+[extension.swe_common]
+split = "Lite and Verified test intersection"
+tasks = 93
+trials = 1
+agent = "mini-SWE-agent 3.1.0"
+harness = "SWE-bench 5.0.2"
+max_steps = 250

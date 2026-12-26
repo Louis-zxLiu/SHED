@@ -1,4 +1,4 @@
-"""Command line interface for the paper's four stages."""
+"""Calibration, routing probes, pruning and evaluation."""
 
 import argparse
 import hashlib
@@ -7,7 +7,8 @@ import tomllib
 from pathlib import Path
 
 from .calibration.data import read_rows, validate
-from .core import Statistics, mask_hash, overlap, score, select
+from .core import Statistics, intervention, mask_hash, overlap, preferences, score, select
+from .core.probes import INTERVENTIONS
 from .core.scoring import VARIANTS
 from .evaluation import SUITES, evaluate
 from .models import MODELS, budget
@@ -22,12 +23,18 @@ def write(path, value):
             f.write(data + "\n")
 
 
-def plan(stats, family, ratio, alpha, beta, variant):
+def plan(stats, family, ratio, alpha, beta, variant, seed=42):
+    stats.check_family(family)
     spec = MODELS[family]
-    if stats.energy.shape[1:] != (len(spec.layers), spec.experts):
-        raise ValueError("Statistics do not match the selected architecture")
-    scores, meta = score(stats, alpha=alpha, beta=beta, variant=variant)
-    mask = select(scores, budget(family, ratio), top_k=spec.top_k)
+    keep = budget(family, ratio)
+    if variant in INTERVENTIONS:
+        mask = intervention(stats, keep, variant, seed=seed)
+        meta = dict(method="intervention", variant=variant)
+        if variant == "prune_rand":
+            meta["seed"] = seed
+    else:
+        scores, meta = score(stats, alpha=alpha, beta=beta, variant=variant)
+        mask = select(scores, keep, top_k=spec.top_k)
     return dict(family=family, **meta, pruning_ratio=ratio, mask_sha256=mask_hash(mask), mask=mask)
 
 
@@ -82,11 +89,14 @@ def run(a):
                 dict(
                     family=a.family,
                     seed=a.seed,
+                    domains=stats.domains,
                     calibration_sha256=hashlib.sha256(a.calibration.read_bytes()).hexdigest(),
                     trajectories_sha256=hashlib.sha256(a.trajectories.read_bytes()).hexdigest(),
                     stats_sha256=hashlib.sha256(a.output.read_bytes()).hexdigest(),
                 ),
             )
+    elif a.cmd == "probe":
+        write(a.output, preferences(Statistics.load(a.stats, family=a.family)))
     elif a.cmd in ("select", "prune"):
         config = tomllib.loads(a.config.read_text(encoding="utf8")) if a.config else {}
         allowed = {"alpha", "beta", "variant", "pruning_ratio"}
@@ -95,21 +105,17 @@ def run(a):
         for key in allowed:
             if getattr(a, key) is not None:
                 config[key] = getattr(a, key)
-        provenance = a.stats.with_suffix(a.stats.suffix + ".json")
-        if provenance.exists():
-            meta = json.loads(provenance.read_bytes())
-            if (
-                meta["family"] != a.family
-                or meta["stats_sha256"] != hashlib.sha256(a.stats.read_bytes()).hexdigest()
-            ):
-                raise ValueError("Statistics provenance mismatch")
+        variant = config.get("variant", "shed")
+        if variant in INTERVENTIONS and ("alpha" in config or "beta" in config):
+            raise ValueError("Routing interventions do not use alpha or beta")
         chosen = plan(
-            Statistics.load(a.stats),
+            Statistics.load(a.stats, family=a.family),
             a.family,
-            config.get("pruning_ratio", 0.5),
+            config.get("pruning_ratio", 0.25 if variant in INTERVENTIONS else 0.5),
             config.get("alpha", 0.85),
             config.get("beta", 0.2),
-            config.get("variant", "shed"),
+            variant,
+            a.seed,
         )
         if a.cmd == "select":
             write(a.output, chosen)
@@ -140,6 +146,11 @@ def run(a):
             write(a.output, score_faith(read_rows(a.input), protocol=a.faith_protocol))
             return
         if a.format == "official":
+            if a.benchmark == "bfcl":
+                from .evaluation.bfcl import official
+
+                write(a.output, official(a.input))
+                return
             if a.benchmark == "tau3":
                 rows = adapters.tau3(a.input)
             elif a.benchmark == "appworld":
@@ -183,12 +194,13 @@ def main(argv=None):
         ("sample", "Draw a stratified calibration set from a prepared pool"),
         ("generate", "Request greedy parent trajectories"),
         ("collect", "Measure expert contributions under the frozen parent"),
+        ("probe", "Measure routing preferences and per-expert gaps"),
         ("select", "Select expert indices from precomputed statistics"),
         ("prune", "Select and physically export a checkpoint"),
         ("verify", "Check a compact checkpoint against its parent"),
         ("jaccard", "Compare two expert masks by layer"),
         ("evaluate", "Score benchmark outputs locally"),
-        ("reproduce", "Recompute the paper tables offline"),
+        ("reproduce", "Recompute aggregate scores from the bundled results"),
     ]:
         p = sub.add_parser(cmd, help=help_text)
         if cmd not in ("sample", "evaluate", "reproduce", "jaccard"):
@@ -214,13 +226,19 @@ def main(argv=None):
         if cmd == "collect":
             p.add_argument("--trajectories", required=True, type=Path)
             p.add_argument("--device", default="cuda:0")
-        if cmd in ("select", "prune"):
+        if cmd in ("select", "prune", "probe"):
             p.add_argument("--stats", type=Path, required=True)
+        if cmd in ("select", "prune"):
+            p.add_argument("--seed", type=int, default=42, help="Random intervention seed")
             p.add_argument("--config", type=Path)
-            p.add_argument("--pruning-ratio", type=float)
+            p.add_argument(
+                "--pruning-ratio",
+                type=float,
+                help="Fraction removed (default 0.25 for interventions, 0.5 for SHED)",
+            )
             p.add_argument("--alpha", type=float)
             p.add_argument("--beta", type=float)
-            p.add_argument("--variant", choices=VARIANTS)
+            p.add_argument("--variant", choices=VARIANTS + INTERVENTIONS)
         if cmd == "verify":
             p.add_argument("--checkpoint", type=Path, required=True)
         if cmd == "jaccard":
@@ -238,7 +256,7 @@ def main(argv=None):
                 "--format", choices=["normalized", "official", "answers"], default="normalized"
             )
         if cmd == "reproduce":
-            p.add_argument("--results", type=Path, default=Path("results"))
+            p.add_argument("--results", type=Path, help="Use a custom results directory")
             p.add_argument("--paired", action="store_true")
         if cmd != "verify":
             p.add_argument(

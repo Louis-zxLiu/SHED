@@ -16,6 +16,7 @@ dist/
 *.safetensors
 *.bin
 *.npz
+!examples/qwen3.npz
 *.jsonl
 *.zip
 *.tar*

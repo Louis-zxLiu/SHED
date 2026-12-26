@@ -48,6 +48,9 @@ class Collector:
             dtype=torch.float64,
         )
         self.mass = torch.zeros(12, device=self.device, dtype=torch.float64)
+        self.routes = torch.zeros(
+            (2, len(self.spec.layers), self.spec.experts), device=self.device, dtype=torch.int64
+        )
         self.wrappers = {}
         self.handles = []
         self.injections = {}
@@ -127,6 +130,11 @@ class Collector:
                 raise ValueError("Unexpected expert routing dimensions")
             # Routing includes the padded final block. Only real positions have mass.
             ids, parts = ids[:n], parts[:n]
+            segment = self.jobs[0][0]
+            if segment in (0, 2, 4, 8):
+                counts = self.routes[0 if segment == 8 else 1, layer]
+                slots = ids.flatten()
+                counts.scatter_add_(0, slots, torch.ones_like(slots))
             residual = (output[0] if isinstance(output, tuple) else output).reshape(
                 self.forward_length, -1
             )[:n]
@@ -215,7 +223,7 @@ class Collector:
 
     def export(self):
         d1, d2, c1, c2 = self.moments.cpu().numpy()
-        return Statistics(d1, d2, self.mass.cpu().numpy(), c1, c2)
+        return Statistics(d1, d2, self.mass.cpu().numpy(), c1, c2, self.routes.cpu().numpy())
 
 
 @torch.inference_mode()

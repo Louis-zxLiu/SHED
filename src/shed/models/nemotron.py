@@ -11,8 +11,13 @@ from . import MODELS
 
 
 def load(path, device):
-    from transformers.models.nemotron_h.configuration_nemotron_h import NemotronHConfig
-    from transformers.models.nemotron_h.modeling_nemotron_h import NemotronHForCausalLM
+    try:
+        from transformers.models.nemotron_h.configuration_nemotron_h import NemotronHConfig
+        from transformers.models.nemotron_h.modeling_nemotron_h import NemotronHForCausalLM
+    except ModuleNotFoundError as err:
+        if not err.name.startswith("transformers.models.nemotron_h"):
+            raise
+        raise ImportError("Install a Transformers build with native NemotronH support") from err
 
     path = Path(path)
     cfg = NemotronHConfig(**json.loads((path / "config.json").read_bytes()))

@@ -41,7 +41,14 @@ def completion(endpoint, payload):
 
 def _native_qwen3(rows, tokenizer, model, seed, stop):
     """Preserve native Qwen3 output token IDs, including length-capped completions."""
-    from vllm import LLM, SamplingParams
+    try:
+        from vllm import LLM, SamplingParams
+    except ModuleNotFoundError as err:
+        if err.name != "vllm":
+            raise
+        raise ImportError(
+            "Qwen3 --native generation requires vLLM in the generation environment"
+        ) from err
 
     if not rows:
         return

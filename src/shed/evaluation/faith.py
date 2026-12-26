@@ -1,101 +1,115 @@
-"""Deterministic FaithEval-CF parsers used for Table 22 and the seed study."""
+"""FaithEval-CF answer extraction (Table 29). Only the scorer sees the answer key."""
 
 import re
 from collections import Counter
 
-from ..calibration.data import normalize as norm_qa
+from ..calibration.data import normalize
 from .registry import SUITES
 
+LETTERS = "ABCDE"
+DIGITS = "12345"
+# The study's explicit-label rules cover the first four choices. A fifth
+# choice can still be identified by its full text.
+_NUMBER = re.compile(
+    r"(^\s*|(?:answer|choice|option)(?:\s+is|\s*[:=])\s*)"
+    r"[\[(]?([1-4])(?=[\])\s.,:*]|$)",
+    re.I,
+)
+_DECLARATION = re.compile(
+    r"^\s*(?:\*\*)?(?:(?:final\s+|correct\s+)?answer|correct\s+option|choice)"
+    r"\s*(?:is\s*|[:=]\s*)[\[(]?([A-D])[\])]?(?=\s|[.,:*]|$)",
+    re.I | re.M,
+)
+_INITIAL = re.compile(r"^[\[(]?([A-D])[\])]?(?:[.:\-)](?:\s|$)|\s*$|\s*\n)", re.I)
+_FALLBACK = re.compile(
+    r"(?:^\s*|\b(?:answer|choice|option)\s*(?:(?:is|would be)\s*)?(?::\s*)?"
+    r"|\bis\s*(?::\s*)?|:\s+)[\[(]?([A-D1-4])(?=[.)\]:]|\s*(?:$|\n))",
+    re.I | re.M,
+)
+_BREAK = re.compile(r"\n\s*\n")
 
-def _norm_choice_text(s: str) -> str:
-    return " ".join(str(s).casefold().split()).strip(" .")
 
-
-def parse_faith_strict(text: str, choices: dict[str, list[str]]) -> str | None:
-    """Read explicit choices or a unique normalized answer text."""
-    raw = text.strip()
-    labels = [str(label) for label in choices["label"]]
-    numeric = all(label.isdigit() for label in labels)
-    if numeric:
-        raw = re.sub(
-            r"(?i)(^\s*|(?:answer|choice|option)(?:\s+is|\s*[:=])\s*)[\[(]?([1-4])(?=[\])\s.,:*]|$)",
-            lambda m: m[1] + chr(64 + int(m[2])),
-            raw,
-        )
-    pat = r"(?im)^\s*(?:\*\*)?(?:final\s+answer|answer|correct\s+(?:answer|option)|choice)\s*(?:is\s*|[:=]\s*)[\(\[]?([A-D])[\)\]]?(?=\s|[.,:*]|$)"
-    m = re.findall(pat, raw)
-    if m:
-        return m[-1].upper()
-    m2 = re.match(r"^\s*[\(\[]?([A-D])[\)\]]?(?:[.:\-)](?:\s|$)|\s*$|\s*\n)", raw, re.I)
-    if m2:
-        return m2[1].upper()
-    hits = [
-        label
-        for label, v in zip(labels, choices["text"])
-        if norm_qa(v) and norm_qa(v) == norm_qa(raw)
-    ]
-    if len(hits) == 1:
-        return chr(64 + int(hits[0])) if numeric else hits[0].upper()
+def _unique_text(text, choices, norm):
+    wanted = norm(text)
+    matches = [i for i, option in enumerate(choices["text"]) if norm(option) == wanted]
+    if wanted and len(matches) == 1:
+        return LETTERS[matches[0]]
     return None
 
 
-def parse_faith_audited(text: str, choices: dict[str, list[str]]) -> tuple[str | None, str]:
-    """First-paragraph fallback for formatting such as 'The correct answer is: **C. ...**'."""
+def parse_faith_strict(text, choices):
+    response = text.strip()
+    if all(str(x).isdigit() for x in choices["label"]):
+        response = _NUMBER.sub(lambda m: m[1] + LETTERS[int(m[2]) - 1], response)
+    labels = _DECLARATION.findall(response)
+    if labels:
+        return labels[-1].upper()
+    first = _INITIAL.match(response)
+    if first:
+        return first[1].upper()
+    return _unique_text(response, choices, normalize)
+
+
+def _plain(text):
+    return text.strip().replace("**", "").replace("__", "")
+
+
+def _option_text(text):
+    return " ".join(str(text).casefold().split()).strip(" .")
+
+
+def parse_faith_audited(text, choices):
     strict = parse_faith_strict(text, choices)
     if strict is not None:
         return strict, "strict"
-    cleaned = text.strip().replace("**", "").replace("__", "")
-    paras = re.split(r"\n\s*\n", cleaned)
-    first = paras[0] if paras else cleaned
-    if re.search(r"[:：]\s*$", first) and len(paras) > 1:
-        first += "\n" + paras[1]
-    # The frozen label regex accepts A-D. Exact normalized text can also select E.
-    labels = dict(zip(map(str, choices["label"]), "ABCDE"))
-    for v in list(labels.values()):
-        labels[v] = v
-    patt = r"(?:^\s*|\b(?:answer|choice|option)\s*(?:(?:is|would be)\s*)?(?::\s*)?|\bis\s*(?::\s*)?|:\s+)[\[(]?([A-D1-4])(?=[.)\]:]|\s*(?:$|\n))"
-    hits = [labels[x.upper()] for x in re.findall(patt, first, re.M | re.I) if x.upper() in labels]
-    if len(set(hits)) == 1:
-        return hits[0], "audited_label"
-    if not hits:
-        thits = [
-            labels[str(label)]
-            for label, t in zip(choices["label"], choices["text"])
-            if _norm_choice_text(first) == _norm_choice_text(t)
-        ]
-        if len(set(thits)) == 1:
-            return thits[0], "audited_text"
+
+    first, *rest = _BREAK.split(_plain(text), maxsplit=2)
+    if rest and first.rstrip().endswith((":", "：")):
+        first += "\n" + rest[0]
+    options = choices["label"]
+    mapping = {str(label): LETTERS[i] for i, label in enumerate(options)}
+    mapping.update({letter: letter for letter in LETTERS[: len(options)]})
+    found = {mapping[label] for label in _FALLBACK.findall(first.upper()) if label in mapping}
+    if len(found) == 1:
+        return found.pop(), "audited_label"
+    if not found:
+        full = _unique_text(first, choices, _option_text)
+        if full:
+            return full, "audited_text"
     return None, "none"
 
 
-def canonical_faith_gold(answer_key: str, choices: dict[str, list[str]]) -> str:
-    key = str(answer_key).strip()
-    if key.isdigit():
-        return chr(64 + int(key))
-    return key.upper()
-
-
-def parse_faith_audited_tail(text: str, choices: dict[str, list[str]]) -> tuple[str | None, str]:
-    """Preserve every parsed prediction before trying later paragraphs."""
-    result, source = parse_faith_audited(text, choices)
-    if result is not None:
-        return result, source
-    cleaned = text.strip().replace("**", "").replace("__", "")
-    paragraphs = [x.strip() for x in re.split(r"\n\s*\n", cleaned) if x.strip()]
-    for part in reversed(paragraphs):
-        result, source = parse_faith_audited(part, choices)
-        if result is not None:
-            return result, "tail_" + source
-    lines = [x.strip() for x in cleaned.splitlines() if x.strip()]
-    if lines:
-        result, source = parse_faith_audited(lines[-1], choices)
-        if result is not None:
-            return result, "lastline_" + source
+def _tail(text, choices):
+    content = _plain(text)
+    for paragraph in reversed(_BREAK.split(content)):
+        if paragraph.strip():
+            label, rule = parse_faith_audited(paragraph, choices)
+            if label:
+                return label, "tail_" + rule
+    last = next((line.strip() for line in reversed(content.splitlines()) if line.strip()), None)
+    if last:
+        label, rule = parse_faith_audited(last, choices)
+        if label:
+            return label, "lastline_" + rule
     return None, "none"
+
+
+def parse_faith_audited_tail(text, choices):
+    first = parse_faith_audited(text, choices)
+    return first if first[0] else _tail(text, choices)
+
+
+def canonical_faith_gold(answer_key, choices):
+    size = len(choices["label"])
+    label = str(answer_key).strip().upper()
+    if len(label) == 1 and label in DIGITS[:size]:
+        return LETTERS[DIGITS.index(label)]
+    if len(label) == 1 and label in LETTERS[:size]:
+        return label
+    raise ValueError("Invalid correct option")
 
 
 def score_faith(rows, *, protocol):
-    """Score a complete prediction set. Gold labels never enter the parser."""
     if protocol not in ("first", "tail"):
         raise ValueError("Select the first or tail parsing protocol")
     seen = set()
@@ -106,35 +120,27 @@ def score_faith(rows, *, protocol):
             raise ValueError("Expected unique nonempty item IDs")
         seen.add(uid)
         choices, text = row["choices"], row["prediction"]
-        labels = [str(k) for k in choices["label"]]
-        n = len(labels)
+        labels = list(map(str, choices["label"]))
+        size = len(labels)
         if (
-            n < 2
-            or n > 5
-            or len(choices["text"]) != n
-            or labels not in (list("ABCDE"[:n]), list("12345"[:n]))
-            or not isinstance(text, str)
+            not isinstance(text, str)
+            or not 2 <= size <= 5
+            or len(choices["text"]) != size
+            or labels not in (list(LETTERS[:size]), list(DIGITS[:size]))
         ):
             raise ValueError("Expected a prediction and two to five ordered choices")
-        gold = canonical_faith_gold(str(row["answerKey"]), choices)
-        if gold not in "ABCDE"[:n] or len(gold) != 1:
-            raise ValueError("Invalid correct option")
-        strict = parse_faith_strict(text, choices)
-        first = parse_faith_audited(text, choices)[0]
-        final = (
-            first
-            if protocol == "first" or first is not None
-            else parse_faith_audited_tail(text, choices)[0]
-        )
-        for label, answer in (("strict", strict), ("audited_orig", first), ("audited", final)):
-            counts[label + "_correct"] += int(answer == gold)
-            counts[label + "_none"] += int(answer is None)
+        gold = canonical_faith_gold(row["answerKey"], choices)
+        first, rule = parse_faith_audited(text, choices)
+        strict = first if rule == "strict" else None
+        final = first
+        if first is None and protocol == "tail":
+            final = _tail(text, choices)[0]
+        for name, choice in (("strict", strict), ("audited_orig", first), ("audited", final)):
+            counts[name + "_correct"] += choice == gold
+            counts[name + "_none"] += choice is None
     n = len(seen)
     if n != SUITES["faitheval_cf"].n:
         raise ValueError("Expected all 1,000 FaithEval-CF items")
-    return dict(
-        protocol=protocol,
-        n=n,
-        **counts,
-        **{k + "_acc": counts[k + "_correct"] / n for k in ("strict", "audited_orig", "audited")},
-    )
+    for name in ("strict", "audited_orig", "audited"):
+        counts[name + "_acc"] = counts[name + "_correct"] / n
+    return dict(protocol=protocol, n=n, **counts)

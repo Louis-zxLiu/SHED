@@ -77,6 +77,11 @@ def test_restores_layers_and_records_reference():
         c.record([2, 6], [9], 6, [0.0, 0.0, 0.0])
         assert len(c.logps([1, 2], [3, 4])) == 2
         stats = c.export()
+        # The four reference tokens must not be counted in either routing probe.
+        assert (stats.routes[1].sum(axis=1) == 3 * 2).all()
+        assert not stats.routes[0].any()
+        c.record([3, 4], [6, 7], 8)
+        assert (c.export().routes[0].sum(axis=1) == 4 * 2).all()
         assert (stats.energy[0].sum(1) > 0).all()
         assert stats.energy[6:8].sum() == 0 and stats.energy[10:].sum() > 0
         assert list(stats.mass[[0, 1, 10, 11]]) == [2, 1, 2, 1]

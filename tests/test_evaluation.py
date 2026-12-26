@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_suite_coverage():
-    assert len(SUITES) == 16
+    assert SUITES["swe_common"].n == 93
+    assert len(SUITES) == 17
     assert interactive_avg(
         dict(
             tau=0.8,
@@ -77,6 +78,13 @@ def test_paper_tables():
     assert [round(x["tau3"], 2) for x in r["extension"]] == [62.79, 62.95, 56.85, 50.75]
     assert [round(x["memory"], 2) for x in r["extension"]] == [64.30, 58.92, 52.90, 43.23]
     assert [round(x, 2) for x in r["paired"]["suites"]["terminal_192"][:3]] == [0, -4.49, 4.27]
+    assert [round(x["swe_common"], 2) for x in r["extension"]] == [78.49, 77.42, 76.34, 56.99]
+    suites = r["paired"]["suites"]
+    assert len(suites) == 12
+    assert len(r["paired"]["memory_contrasts"]) == 9
+    assert suites["memory_192"][4] == pytest.approx(0.235164172)
+    assert suites["swe_common_96"][4] == pytest.approx(0.00107995, abs=1e-8)
+    assert [round(x, 2) for x in suites["swe_common_96"][:3]] == [-21.51, -32.26, -11.83]
 
 
 def test_matched_comparisons():
@@ -117,6 +125,42 @@ def test_matched_comparisons():
     q4 = {x["method"]: x["avg"] for x in r["main"] if x["model"] == "Qwen4" and x["keep"] == 96}
     assert round(q4["SHED"], 1) == 58.9
     assert round(q4["SHED"] - max(q4[a] for a in q4 if a != "SHED"), 1) == 6.5
+
+
+@pytest.mark.parametrize("filename", ["main.csv", "ablations.csv", "jaccard.csv", "extension.csv"])
+def test_incomplete_tables(tmp_path, filename):
+    import shutil
+
+    root = tmp_path / "results"
+    shutil.copytree(ROOT / "results", root)
+    path = root / filename
+    rows = path.read_text().splitlines()
+    path.write_text("\n".join(rows[:-1]) + "\n")
+    with pytest.raises(ValueError):
+        reproduce(root)
+    path.write_text("\n".join(rows[:-1] + [rows[1]]) + "\n")
+    with pytest.raises(ValueError):
+        reproduce(root)
+
+
+def test_swe_common_coverage():
+    rows = [dict(id=str(i), score=int(i < 73), verified=True) for i in range(93)]
+    assert evaluate("swe_common", rows) == {"resolved": 73 / 93}
+    with pytest.raises(ValueError):
+        evaluate("swe_common", rows[:-1])
+    del rows[0]["verified"]
+    with pytest.raises(ValueError):
+        evaluate("swe_common", rows)
+
+
+def test_statistical_edge_cases():
+    import numpy as np
+    from shed.evaluation.paired import estimate
+
+    assert estimate(np.zeros(5, dtype=int)) == [0, 0, 0, 1]
+    assert estimate(np.ones(3, dtype=int)) == [100, 100, 100, 0.25]
+    assert estimate(np.array([-1]), np.array([1, 1])) == [0, 0, 0, 1]
+    assert reproduce()["main"] == reproduce(ROOT / "results")["main"]
 
 
 def test_seed_coverage_and_ties():

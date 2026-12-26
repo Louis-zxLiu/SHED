@@ -14,13 +14,21 @@ dependencies = ["numpy>=1.26,<3"]
 
 [project.optional-dependencies]
 sampling = ["pyarrow>=14"]
+export = ["torch>=2.5", "safetensors>=0.5"]
 pruning = ["torch>=2.5", "safetensors>=0.5", "transformers>=4.55,<6", "accelerate>=1.1"]
 test = ["pytest>=8", "torch>=2.5", "safetensors>=0.5", "ruff>=0.12"]
 [project.scripts]
 shed = "shed.cli:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+packages = ["shed", "shed.core", "shed.calibration", "shed.evaluation", "shed.models", "shed.pruning", "shed.results"]
+package-dir = {"" = "src", "shed.results" = "results"}
+
+[tool.setuptools.package-data]
+"shed.results" = [
+    "main.csv", "ablations.csv", "seeds.csv", "reference_sequences.csv",
+    "jaccard.csv", "extension.csv", "paired_counts.json", "calibration.json", "mask_hashes.csv",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

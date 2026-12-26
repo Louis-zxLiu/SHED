@@ -180,6 +180,7 @@ def test_end_to_end_clean_statistics():
     assert seen[2] == [2] + [LLADA_MASK] * 31
     assert seen[3] == [3, 1, 5, LLADA_ROLE_END] + [LLADA_EOS] * 28
     assert stats.mass[8:].tolist() == [1, 1, 2, 2]
+    assert stats.routes.sum(axis=(1, 2)).tolist() == [2 * SPEC.top_k, 0]
     assert stats.energy[8:10].sum() > 0 and stats.energy[10:].sum() > 0
     assert model.model.layers[1].mlp is original
     with Collector(model, "llada22", architecture=SPEC) as c:

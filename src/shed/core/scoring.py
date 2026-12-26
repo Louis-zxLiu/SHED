@@ -4,11 +4,15 @@ Each pair of rows is observation then action. Raw QA contributes only
 to the denominator. Paired QA reference sequences enter the numerator.
 """
 
+import hashlib
+import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+
+from ..models import MODELS
 
 DOMAINS = ("fc", "code", "math", "reference", "raw_qa", "uniform_reference")
 RAW = [0, 1, 2, 3, 4, 5, 8, 9]
@@ -31,6 +35,8 @@ class Statistics:
     mass: np.ndarray
     pre_norm: np.ndarray | None = None
     pre_energy: np.ndarray | None = None
+    # Raw routing counts in [QA, procedural] order. Never count reference replays.
+    routes: np.ndarray | None = None
 
     def __post_init__(self):
         for key, value in vars(self).items():
@@ -45,6 +51,10 @@ class Statistics:
             raise ValueError("Expected 10 or 12 segments with nonempty layers and experts")
         if self.mass.shape != (shape[0],) or self.displacement.shape != shape:
             raise ValueError("Inconsistent statistics dimensions")
+        if self.routes is not None and (
+            self.routes.shape != (2, *shape[1:]) or (self.routes % 1).any()
+        ):
+            raise ValueError("Expected integer route counts for QA and procedural tokens")
         if (self.pre_energy is None) != (self.pre_norm is None) or any(
             v is not None and v.shape != shape for v in (self.pre_energy, self.pre_norm)
         ):
@@ -54,10 +64,32 @@ class Statistics:
         with Path(path).open("xb") as f:
             np.savez_compressed(f, **{k: v for k, v in vars(self).items() if v is not None})
 
+    @property
+    def domains(self):
+        return DOMAINS[: len(self.mass) // 2]
+
+    def check_family(self, family):
+        spec = MODELS[family]
+        if self.energy.shape[1:] != (len(spec.layers), spec.experts):
+            raise ValueError("Statistics do not match the selected architecture")
+
     @classmethod
-    def load(cls, path):
+    def load(cls, path, *, family=None):
+        path = Path(path)
+        sidecar = path.with_suffix(path.suffix + ".json")
+        metadata = json.loads(sidecar.read_bytes()) if sidecar.exists() else None
+        if metadata is not None and (
+            (family is not None and metadata["family"] != family)
+            or metadata["stats_sha256"] != hashlib.sha256(path.read_bytes()).hexdigest()
+        ):
+            raise ValueError("Statistics provenance mismatch")
         with np.load(path, allow_pickle=False) as f:
-            return cls(**dict(f))
+            stats = cls(**dict(f))
+        if metadata is not None and tuple(metadata.get("domains", stats.domains)) != stats.domains:
+            raise ValueError("Unexpected calibration domains or segment order")
+        if family is not None:
+            stats.check_family(family)
+        return stats
 
 
 def action_guard(observation, action):

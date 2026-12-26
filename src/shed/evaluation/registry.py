@@ -36,6 +36,7 @@ MAIN = {
 TAU3 = {"airline": 50, "retail": 114, "telecom": 114, "banking_knowledge": 97}
 MEMORY = ("key_value", "vector", "recursive_summary")
 EXTENDED = {
+    "swe_common": Benchmark(93, "resolved", "https://www.swebench.com/"),
     "tau3": Benchmark(
         sum(TAU3.values()), "domain_macro", "https://github.com/sierra-research/tau2-bench", 4
     ),

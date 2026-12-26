@@ -1,29 +1,53 @@
-# Reproduction
+# Calibration and expert selection
 
-Use the same local BF16 parent for generation and collection. Set `PARENT` to its local path. Use vLLM for native Qwen3 generation. For Qwen3.6, Qwen4 and Nemotron replace `--native` with `--endpoint "$BASE_URL" --served-model "$MODEL_ID"` on a trusted vLLM server. Include `/v1` in the base URL.
+## Qwen3 on CPU
+
+[The example statistics](../examples/qwen3.npz) contain per-expert sums and routing counts for the original Qwen3-30B-A3B-Instruct-2507 calibration. They contain no prompts, token IDs, trajectories or checkpoint weights. The [sidecar](../examples/qwen3.npz.json) identifies the calibration, domain order and file digest.
 
 ```bash
-shed generate --family qwen3 --model "$PARENT" --calibration calibration.jsonl \
-  --native --output trajectories.jsonl
-shed collect --family qwen3 --model "$PARENT" --calibration calibration.jsonl \
-  --trajectories trajectories.jsonl --output stats.npz
-shed select --family qwen3 --stats stats.npz --pruning-ratio 0.625 --output mask.json
+shed probe --family qwen3 --stats examples/qwen3.npz --output preferences.json
+shed select --family qwen3 --stats examples/qwen3.npz --variant prune_qa --output qa.json
+shed select --family qwen3 --stats examples/qwen3.npz --variant prune_proc --output proc.json
+shed select --family qwen3 --stats examples/qwen3.npz --variant prune_rand --seed 42 --output rand.json
+shed jaccard qa.json proc.json
 ```
 
-Release the generation GPU before collection if both stages use the same device. Only enable `--trust-remote-code` after reviewing the local model and tokenizer code.
+The probe reports the QA routing share minus the procedural share per layer and expert (Eq. 1). It also reports the relative QA activation ratios and preference fractions from Table 6. Reference replays do not count toward routing frequency.
 
-**Inputs.** Supply one JSON object per line with `uid`, `domain`, `messages` and optional `tools`. QA rows include `answers`, `context` and `question`. The paper uses 320 fc, 256 code, 256 math, 256 nq_open and 192 squad examples. Use `--custom` for other counts.
+The interventions remove the highest, lowest or a random quarter of each layer respectively. Output masks list the **retained** indices. Use the same variants with `shed prune` to export checkpoints. With no config or ratio, SHED removes 50% and interventions remove 25%. Compare `mask_sha256` with [the recorded digests](../results/mask_hashes.csv). Use `shed select --help` for the five component ablations.
 
-**Seed study.** Install `.[sampling]`. Run `shed sample --pool POOL --seed 3407 --output draw.jsonl` on the prepared [candidate pool](../src/shed/calibration/sampling.py). Match the generation and collection seeds for each draw (42, 3407, 256). The original draw and the new draw at seed 42 differ. [Checksums](../results/calibration.json) identify the inputs. Supply source data and model weights separately.
+## Collect your own statistics
 
-**Matched reference sequences.** This control covers the same two models, both pruning rates (50% and 62.5%) and all three draws. REAP, RCN and HOPE each recompute rankings from 832 procedural trajectories and 448 standardized open-book reference sequences with unit token weights. SHED uses the existing mask from the corresponding draw, with Context-PMI and its original 1,280-trajectory normalization. Each model is evaluated again. The 48 rows in [reference_sequences.csv](../results/reference_sequences.csv) are summarized separately from [seeds.csv](../results/seeds.csv). Only the latter includes the QA scores for the paired budget analysis.
+Use the same frozen BF16 parent to generate and replay trajectories. Install `pip install -e ".[pruning]"`. Native Qwen3 generation additionally requires vLLM. Release the generation GPU before collection when sharing one device.
 
-**Selection.** The paper fixes α = 0.85 and β = 0.20 across models and budgets after selection on Qwen3 evaluation data. The response multipliers and grounding scale are derived from each calibration. Use `shed select --help` for the five ablations. Export every budget from the full parent. Compare masks with `shed jaccard left.json right.json`.
+```bash
+shed generate --family qwen3 --model "$PARENT" --native --calibration calibration.jsonl --output trajectories.jsonl
+shed collect --family qwen3 --model "$PARENT" --calibration calibration.jsonl --trajectories trajectories.jsonl --output stats.npz
+shed select --family qwen3 --stats stats.npz --config configs/shed.toml --output plan.json
+```
+
+Each JSONL record needs a unique `uid`, a `domain`, chat `messages` and optional `tools`. QA records also supply `context`, `question` and `answers`. The original split uses 320 fc, 256 code, 256 math, 256 nq_open and 192 squad prompts. Pass `--custom` to both generation and collection for different counts.
+
+| Family | Checkpoint | Routed per layer | Active per token |
+| --- | --- | ---: | ---: |
+| qwen3 | Qwen3-30B-A3B-Instruct-2507 | 128 | 8 |
+| qwen36 | Qwen3.6-35B-A3B | 256 | 8 |
+| qwen4 | Qwen4-35B-A3B | 256 | 8 |
+| llada22 | LLaDA2.2-mini | 256 | 8 |
+| nemotron | Nemotron-3-Nano or Nemotron-Labs Cascade-3, 30B-A3B | 128 | 6 |
+
+For Qwen3.6, Qwen4 and Nemotron, replace `--native` with `--endpoint "$BASE_URL" --served-model "$MODEL_ID"`. Use a trusted local or HTTPS vLLM endpoint ending in `/v1`. Collect separate statistics for each checkpoint even when architectures match. Only enable remote code after reviewing the local model files.
+
+For the Qwen3.6/Qwen4 seed study the serving environment recorded Python 3.12.3, Torch 2.14.0, Transformers 5.27.1, Accelerate 1.16.0 and vLLM 0.35.0rc1.dev887+g5d8fb5b03. Collection requires a Transformers build exposing the selected model class. In particular, check for `Qwen4MoeForConditionalGeneration` or `NemotronHForCausalLM` before launching. Qwen4 keeps its PLE table on the host.
 
 ## LLaDA2.2-mini
 
-Use `--family llada22` and add `--trust-remote-code` to generation and collection. For generation replace `--native` with `--endpoint "$SGLANG_ROOT" --served-model inclusionAI/LLaDA2.2-mini`. Point to the root of a single-model SGLang server running `JointThresholdInDel` (TP 1, context 65,536). SHED calls `/generate` directly.
+Use `--family llada22 --trust-remote-code` for generation and collection. For generation replace `--native` with `--endpoint "$SGLANG_ROOT" --served-model inclusionAI/LLaDA2.2-mini`. Use a single-model SGLang server running `JointThresholdInDel` with TP 1 and context length 65,536. SHED calls `/generate` from the server root.
 
-For Context-PMI, both passes mask the full answer and score tokens at their own positions. Expert displacements come from unmasked trajectories and open-book references. The first dense layer and shared experts are preserved.
+Context-PMI masks the full answer in both passes. Displacements come from unmasked replays. The paper used `shed.models.llada.apply_router_mask(model, plan["mask"])` on a fresh parent before inference. This retains all weights in memory. Physical export uses `shed prune` followed by `shed verify`.
 
-The paper used online masking. In the worker, after loading a fresh parent and before inference, call `shed.models.llada.apply_router_mask(model, plan["mask"])` with the JSON plan from `shed select`. This keeps the full weights in memory. Use `shed prune` and `shed verify` for a compact checkpoint.
+## Calibration draws
+
+The [pinned resources](../configs/calibration.toml) and [checksums](../results/calibration.json) identify the study inputs. To sample a prepared pool, install `.[sampling]` and run `shed sample --pool POOL --seed 3407 --output draw.jsonl`. Supply one Parquet file per domain using the [sampler schema](../src/shed/calibration/sampling.py). Use the same seed for generation and collection. The 42, 256 and 3407 resamples are distinct from the original calibration.
+
+SHED uses α = 0.85 and β = 0.20 across models after selection on Qwen3 at 62.5% pruning. The matched-reference control replaces baseline QA responses with the same 448 reference sequences, weighted uniformly. SHED keeps its original scoring procedure. The other model statistics, full calibration pool and benchmark inputs are not bundled.

@@ -73,7 +73,10 @@ def load_parent(path, family, device="cuda:0", *, trust_remote_code=False):
     }
     cls = getattr(hf, classes[family], None)
     if cls is None:
-        raise ImportError(f"Install a Transformers build with {classes[family]}")
+        raise ImportError(
+            f"{family} requires {classes[family]}. Installed Transformers: {hf.__version__}. "
+            "See docs/reproduction.md for the calibration environment."
+        )
     placement = {"": device}
     kwargs = {}
     if family == "qwen4":

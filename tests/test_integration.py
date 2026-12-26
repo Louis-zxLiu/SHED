@@ -68,6 +68,7 @@ def test_native_pipeline(monkeypatch, tmp_path):
     stats = collect(parent, tok, rows, traces, "qwen3", 256, architecture=arch)
     assert np.all(stats.mass[[0, 1, 2, 3, 4, 5, 8, 9]] == 2)
     assert stats.mass[10] == 3 and stats.mass[11] == 2
+    assert (stats.routes.sum(axis=-1) == np.array([[8], [24]])).all()
     statfile = tmp_path / "stats.npz"
     stats.save(statfile)
     monkeypatch.setitem(MODELS, "qwen3", arch)

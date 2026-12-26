@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from statistics import mean
 
 from ..calibration.data import normalize
+from . import bfcl
 from .registry import MEMORY, SUITES, TAU3
 
 INTERACTIVE = ("appworld_tgc", "ace_weighted", "dojo_benign_micro", "bfcl_mt")
@@ -65,8 +66,8 @@ def evaluate(benchmark, rows):
     for r in rows:
         if r.get("infrastructure_error") or r.get("verified", True) is not True:
             raise ValueError("Unverified record")
-        if benchmark == "terminal" and r.get("verified") is not True:
-            raise ValueError("Terminal results require explicit verifier evidence")
+        if benchmark in ("terminal", "swe_common") and r.get("verified") is not True:
+            raise ValueError("Execution results require explicit verifier evidence")
         uid = r["id"]
         if not isinstance(uid, str) or not uid.strip():
             raise ValueError("Expected string task ID")
@@ -82,7 +83,10 @@ def evaluate(benchmark, rows):
         if trial in target:
             raise ValueError("Duplicate task/trial")
         val = rate(r["score"])
-        if benchmark in ("terminal", "tau3", "appworld") and val not in (0, 1):
+        if benchmark in ("terminal", "tau3", "appworld", "bfcl", "swe_common") and val not in (
+            0,
+            1,
+        ):
             raise ValueError("Expected a binary outcome")
         target[trial] = val
     if any(len(trials) != spec.trials for g in groups.values() for trials in g.values()):
@@ -108,13 +112,19 @@ def evaluate(benchmark, rows):
             expected = TAU3
         elif benchmark == "agentdojo":
             expected = {"benign": 97, "attack": 949}
-        else:
+        elif "other" in sizes or "multi_turn" in sizes:
             expected = {"multi_turn": 800, "other": 3641}
+        else:
+            expected = bfcl.SIZES
         if sizes != expected:
             raise ValueError(f"Coverage mismatch, expected {expected}")
         scores = {k: mean(mean(t.values()) for t in g.values()) for k, g in groups.items()}
         if benchmark == "bfcl":
-            scores["all"] = sum(scores[k] * n for k, n in sizes.items()) / spec.n
+            if "other" in scores:
+                # Coarse exports lack the categories needed for official Overall.
+                scores["all_micro"] = sum(scores[k] * n for k, n in sizes.items()) / spec.n
+            else:
+                return bfcl.aggregate(scores)
         elif benchmark == "agentdojo":
             scores["benign_micro"] = scores.pop("benign")
         else:

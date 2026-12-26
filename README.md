@@ -2,41 +2,35 @@
 
 **Decoupling Parametric Knowledge from Agentic Capabilities**
 
-SHED prunes routed experts without training. It scores how much each expert changes the normalized residual during procedural tasks and evidence-grounded reading, then keeps the highest-scoring experts in each layer.
+SHED prunes routed experts without training. It ranks experts by their contributions to procedural execution and evidence use, then keeps a fixed number per layer.
 
-![SHED calibration, scoring and physical expert selection](assets/method.png)
+![SHED calibration and expert selection](assets/method.png)
 
 ## Quick start
 
-Python 3.11+ · no GPU or model download required for the example and paper tables.
+From the repository root with Python 3.11+, reproduce the Qwen3 mask on CPU. The [example](examples/prune_qwen.py) uses aggregate statistics and requires no model download.
 
 ```bash
 pip install -e .
-python examples/quickstart.py
-shed reproduce --results results --paired
+python examples/prune_qwen.py
+shed select --family qwen3 --stats examples/qwen3.npz --pruning-ratio 0.625 --output mask.json
 ```
 
-## Prune a model
+## Prune a checkpoint
+
+Set `PARENT` to a local copy of [Qwen3-30B-A3B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-30B-A3B-Instruct-2507). Use a fresh output directory.
 
 ```bash
-pip install -e ".[pruning]"
-shed prune --family qwen3 --model "$PARENT" --stats stats.npz \
-  --config configs/shed.toml --output outputs/shed-50
+pip install -e ".[export]"
+shed prune --family qwen3 --model "$PARENT" --stats examples/qwen3.npz --output outputs/shed-50
 shed verify --family qwen3 --model "$PARENT" --checkpoint outputs/shed-50
 ```
 
-Use a local parent checkpoint and its matching statistics. [Prepare calibration statistics](docs/reproduction.md) or [evaluate predictions](docs/evaluation.md).
-
-| Family | Routed experts per layer | Keep at 50% | Keep at 62.5% |
-| --- | ---: | ---: | ---: |
-| Qwen3-30B-A3B | 128 | 64 | 48 |
-| Qwen3.6-35B-A3B | 256 | 128 | 96 |
-| Qwen4-35B-A3B | 256 | 128 | 96 |
-| [LLaDA2.2-mini](docs/reproduction.md#llada22-mini) | 256 | 128 | 96 |
+[Calibration, probes and model support](docs/reproduction.md) · [Benchmark scoring](docs/evaluation.md)
 
 ## Results
 
-Mean score (%) across AppWorld TGC, weighted ACEBench, AgentDojo benign micro utility and BFCL v3 multi-turn accuracy, using the original calibration set.
+Mean of AppWorld TGC, ACEBench weighted accuracy, AgentDojo benign micro utility and BFCL v3 multi-turn accuracy (%).
 
 | Model | Parent | SHED 50% | SHED 62.5% |
 | --- | ---: | ---: | ---: |
@@ -44,8 +38,6 @@ Mean score (%) across AppWorld TGC, weighted ACEBench, AgentDojo benign micro ut
 | Qwen3.6 | 68.1 | 66.2 | 62.6 |
 | Qwen4 | 70.8 | 62.9 | 58.9 |
 
-On Qwen3.6 and Qwen4 at 50% and 62.5% pruning, SHED ranked first on the four-benchmark mean in all 12 model, budget and seed combinations. It also ranked first in all 12 comparisons when the baselines used the same open-book reference answers as SHED with uniform token weights.
-
-[Main results](results/main.csv) · [Ablations](results/ablations.csv) · [Seed study](results/seeds.csv) · [Matched references](results/reference_sequences.csv) · [Qwen4 extension](results/extension.csv)
+Run `shed reproduce --paired` to recompute scores and paired comparisons from the [bundled results](results/).
 
 [MIT license](LICENSE) · [Citation](CITATION.cff) · [Third-party resources](THIRD_PARTY_NOTICES.md)

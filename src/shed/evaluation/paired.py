@@ -1,94 +1,108 @@
-"""Exact task-level paired bootstrap intervals and swap tests from the paper."""
+"""Exact paired bootstrap and within-task randomization for Table 31."""
 
 import math
+from collections import Counter
 
 import numpy as np
 
 
-def null_or_boot(v, flip):
-    if flip:
-        p = np.ones(1)
-        for a in abs(v):
-            if a:
-                p = (np.pad(p, (2 * a, 0)) + np.pad(p, (0, 2 * a))) * 0.5
-        return np.arange(len(p)) - abs(v).sum(), p
-    # n independent draws with replacement of the whole paired task difference.
-    m = v.min()
-    unit = np.bincount(v - m) / len(v)
-    p = np.ones(1)
-    for _ in range(len(v)):
-        p = np.convolve(p, unit)
-    return np.arange(len(p)) + m * len(v), p
+def _sum_distribution(differences, *, randomize):
+    """Return the minimum sum and its discrete probability mass on an integer grid."""
+    if randomize:
+        # All sign assignments within one absolute difference give a binomial law.
+        mass = np.array([1.0])
+        low = 0
+        for step, n in Counter(abs(int(x)) for x in differences if x).items():
+            kernel = np.zeros(2 * step * n + 1)
+            kernel[:: 2 * step] = [math.comb(n, i) / 2**n for i in range(n + 1)]
+            mass = np.convolve(mass, kernel)
+            low -= step * n
+        return low, mass
+
+    # A bootstrap sum is the n-fold convolution of the empirical distribution.
+    low = int(min(differences))
+    n = len(differences)
+    draw = np.bincount(differences - low) / n
+    mass = np.array([1.0])
+    for _ in range(n):
+        mass = np.convolve(mass, draw)
+    return n * low, mass
 
 
-def estimate(v, den=1):
-    s = 100 / (len(v) * den)
-    x, p = null_or_boot(v, False)
-    bounds = x[np.searchsorted(p.cumsum(), [0.025, 0.975])] * s
-    u, q = null_or_boot(v, True)
-    prob = q[abs(u) >= abs(v.sum())].sum()
-    return [v.sum() * s, *bounds, min(1.0, prob)]
+def _cdf(strata, weights, *, randomize):
+    # Domains with the same size have the same weight. Combine their *sums*
+    # after resampling separately so that every domain retains its sample size.
+    grouped = {}
+    for values, weight in zip(strata, weights, strict=True):
+        low, pmf = _sum_distribution(values, randomize=randomize)
+        offset, previous = grouped.get(weight, (0, [1.0]))
+        grouped[weight] = offset + low, np.convolve(previous, pmf)
+
+    # Integrate the widest distribution via prefix sums. The other two grids
+    # are small even when the least common denominator of the rates is large.
+    last = max(grouped, key=lambda k: len(grouped[k][1]))
+    start, pmf = grouped.pop(last)
+    cumulative = np.concatenate(([0.0], pmf.cumsum()))
+    points = np.array([0])
+    probabilities = np.array([1.0])
+    for weight, (offset, mass) in grouped.items():
+        points = (points[:, None] + weight * (offset + np.arange(len(mass)))).ravel()
+        probabilities = (probabilities[:, None] * mass).ravel()
+
+    def cdf(bound):
+        count = (bound - points) // last - start + 1
+        return float(np.sum(probabilities * cumulative[count.clip(0, len(pmf))]))
+
+    return cdf
 
 
-def tau_est(tau, j):
-    # Domains have unequal weights per task. Combine the two 114-task domains
-    # after resampling each separately, and use an integer grid for all means.
-    delta = [r[j] - r[0] for r in tau]
-    lcm = math.lcm(*(len(r) for r in delta))
-    wt = [lcm // len(r) for r in delta]
-    num = sum(r.sum() * f for r, f in zip(delta, wt))
-    scale = 100 / (16 * lcm)
+def estimate(*strata, trials=1):
+    """Mean difference in points, percentile limits and a two-sided swap p-value."""
+    common = math.lcm(*(len(x) for x in strata))
+    weights = [common // len(x) for x in strata]
+    total = sum(w * int(d.sum()) for w, d in zip(weights, strata, strict=True))
+    scale = 100 / (common * len(strata) * trials)
+    bootstrap = _cdf(strata, weights, randomize=False)
+    null = _cdf(strata, weights, randomize=True)
 
-    def cdf(flip):
-        (a, p), (b, q), (c, r), (f, w) = [null_or_boot(v, flip) for v in delta]
-        x = np.arange(b[0] + c[0], b[-1] + c[-1] + 1) * wt[1]
-        u = np.add.outer(a * wt[0], x).ravel()
-        v = np.outer(p, np.convolve(q, r)).ravel()
-        cum = np.r_[0, w.cumsum()]
-        return lambda t: np.sum(v * cum[np.searchsorted(f * wt[3], t - u, side="right")])
-
-    F = cdf(False)
-
-    def quantile(prob):
-        a, b = -16 * lcm - 1, 16 * lcm
-        while b - a > 1:
-            t = (a + b) // 2
-            if F(t) < prob:
-                a = t
+    def percentile(q):
+        lower = sum(w * len(d) * int(d.min()) for w, d in zip(weights, strata, strict=True))
+        upper = sum(w * len(d) * int(d.max()) for w, d in zip(weights, strata, strict=True))
+        while lower < upper:
+            mid = (lower + upper) // 2
+            if bootstrap(mid) >= q:
+                upper = mid
             else:
-                b = t
-        return b * scale
+                lower = mid + 1
+        return lower * scale
 
-    return [
-        num * scale,
-        quantile(0.025),
-        quantile(0.975),
-        min(1.0, 2 * cdf(True)(-abs(num))),
-    ]
+    p = min(1.0, 2 * null(-abs(total)))
+    return [scale * total, percentile(0.025), percentile(0.975), p]
 
 
 def adjust(group):
-    p = np.array([r[-1] for r in group.values()])
-    idx = p.argsort()
-    adj = np.empty_like(p)
-    adj[idx] = np.minimum(1.0, np.maximum.accumulate(p[idx] * np.arange(len(p), 0, -1)))
-    for a, v in zip(group.values(), adj):
-        a.append(v)
+    """Apply Holm's step-down correction within a single family."""
+    ceiling = 0.0
+    for rank, row in enumerate(sorted(group.values(), key=lambda x: x[3])):
+        ceiling = max(ceiling, (len(group) - rank) * row[3])
+        row.append(min(1.0, ceiling))
 
 
-def comparisons(tau, bf, tb):
-    suite, backend = {}, {}
-    for j, keep in enumerate((192, 128, 96), 1):
-        suite[f"tau3_{keep}"] = tau_est(tau, j)
-        suite[f"memory_{keep}"] = estimate(bf[:, j].sum(0) - bf[:, 0].sum(0), 3)
-        suite[f"terminal_{keep}"] = estimate(tb[j] - tb[0], 5)
-        delta = bf[:, j] - bf[:, 0]
-        for a, b in [(2, 0), (2, 1), (0, 1)]:
-            backend[f"{keep}_{a}-{b}"] = estimate(delta[a] - delta[b])
-    adjust(suite)
-    adjust(backend)
-    return dict(
-        fields=["difference_pp", "low95", "high95", "p", "holm_p"],
-        suites=suite,
-        memory_contrasts=backend,
-    )
+def comparisons(tau, bf, tb, swe):
+    suites, contrasts = {}, {}
+    for j, keep in enumerate((192, 128, 96), start=1):
+        difference = bf[:, j] - bf[:, 0]
+        suites[f"tau3_{keep}"] = estimate(*(d[j] - d[0] for d in tau), trials=4)
+        suites[f"memory_{keep}"] = estimate(difference.sum(axis=0), trials=3)
+        suites[f"terminal_{keep}"] = estimate(tb[j] - tb[0], trials=5)
+        suites[f"swe_common_{keep}"] = estimate(swe[j] - swe[0])
+        for a, b in ((2, 0), (2, 1), (0, 1)):
+            contrasts[f"{keep}_{a}-{b}"] = estimate(difference[a] - difference[b])
+
+    adjust(suites)
+    adjust(contrasts)
+    return {
+        "fields": ["difference_pp", "low95", "high95", "p", "holm_p"],
+        "suites": suites,
+        "memory_contrasts": contrasts,
+    }
