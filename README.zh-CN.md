@@ -1,0 +1,46 @@
+<h1 align="center">SHED: Decoupling Parametric Knowledge<br>from Agentic Capabilities</h1>
+
+<p align="center">
+  Zhixuan Liu<sup>1</sup> · Wenxuan Zhu<sup>2</sup> · Yihong Dong<sup>1,✉</sup><br>
+  <sup>1</sup> Shanghai Jiao Tong University &nbsp; <sup>2</sup> Soochow University
+</p>
+
+<p align="center">
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11%2B-2563EB?style=flat-square&amp;labelColor=0F172A" alt="Python 3.11+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-5556EC?style=flat-square&amp;labelColor=0F172A" alt="MIT 许可证"></a><br>
+  <sub><a href="README.md">English</a> · <b>简体中文</b></sub>
+</p>
+
+<p align="center">
+  <a href="#快速开始">快速开始</a> · <a href="docs/reproduction.md">模型剪枝</a> · <a href="docs/evaluation.md">评测</a> · <a href="#引用">引用</a>
+</p>
+
+## 摘要
+
+代码智能体可通过检索与工具按需获取外部事实，但仍依赖模型自身容量完成规划、证据理解与交互执行。由此我们提出核心问题：<em>参数知识能否与智能体能力解耦？</em>通过对四个稀疏混合专家模型进行探测与等预算干预，我们发现事实回忆与交互执行在路由专家层面呈部分分离，但开卷阅读与问答偏好专家耦合，且长提示容易掩盖短动作贡献。为此，我们提出免训练专家选择方法 SHED，基于归一化局部表示位移衡量执行与证据利用贡献，提升短动作与文档增益答案词元权重并按层内特异性排序。在三代 Qwen 模型上，50% 剪枝使闭卷回忆降至父模型 40% 以下，同时保留逾 89% 的开卷准确率与逾 88% 的交互均分，并使单卡 8K 并发 KV 容量翻倍。SHED 在 50% 与 62.5% 下均优于三种基线，62.5% 时领先幅度扩大至 4.0–6.5 分，且无需调参即可迁移至扩散与混合 Mamba-2 架构。进一步分析表明，剪枝通过削弱参数先验提升反事实忠实度，并在多步控制、读后综合与不同后训练检查点上揭示出清晰的可压缩边界。
+
+[![SHED 衡量专家对过程执行和证据利用的贡献，调整短动作的权重，再按层选择保留的专家。](assets/method.png)](assets/method.png)
+
+## 快速开始
+
+在仓库根目录用 Python 3.11 或更高版本运行 CPU 示例。示例使用合成统计量，从每层 8 个专家中选出 4 个，无需下载模型或使用 GPU。
+
+```bash
+python -m pip install -e .
+python examples/quickstart.py
+```
+
+要剪枝自己的模型，请参阅[校准与导出指南](docs/reproduction.md)。SHED 支持 Qwen3、Qwen3.6、Qwen4、LLaDA2.2-mini、Nemotron-3-Nano 和 Cascade-3。[评测说明](docs/evaluation.md)介绍了如何对模型输出评分。
+
+## 引用
+
+```bibtex
+@misc{liu2026shed,
+  title  = {{SHED}: Decoupling Parametric Knowledge from Agentic Capabilities},
+  author = {Liu, Zhixuan and Zhu, Wenxuan and Dong, Yihong},
+  year   = {2026},
+  url    = {https://github.com/Louis-zxLiu/SHED}
+}
+```
+
+[引用信息](CITATION.cff) · [第三方资源](THIRD_PARTY_NOTICES.md)

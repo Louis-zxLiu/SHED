@@ -1,8 +1,17 @@
 cff-version: 1.2.0
-message: "If you use SHED, please cite the paper and the version of this software."
+message: "If you use SHED in your research, please cite the paper and this software."
 title: "SHED: Decoupling Parametric Knowledge from Agentic Capabilities"
 type: software
 authors:
-  - name: SHED Contributors
+  - given-names: Zhixuan
+    family-names: Liu
+    affiliation: Shanghai Jiao Tong University
+  - given-names: Wenxuan
+    family-names: Zhu
+    affiliation: Soochow University
+  - given-names: Yihong
+    family-names: Dong
+    affiliation: Shanghai Jiao Tong University
+repository-code: https://github.com/Louis-zxLiu/SHED
 version: 0.1.0
 license: MIT

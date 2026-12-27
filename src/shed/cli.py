@@ -174,10 +174,6 @@ def run(a):
         else:
             rows = read_rows(a.input)
         write(a.output, evaluate(a.benchmark, rows))
-    elif a.cmd == "reproduce":
-        from .evaluation.reproduce import reproduce
-
-        write(a.output, reproduce(a.results, paired=a.paired))
 
 
 def main(argv=None):
@@ -195,10 +191,9 @@ def main(argv=None):
         ("verify", "Check a compact checkpoint against its parent"),
         ("jaccard", "Compare two expert masks by layer"),
         ("evaluate", "Score benchmark outputs locally"),
-        ("reproduce", "Recompute aggregate scores from the bundled results"),
     ]:
         p = sub.add_parser(cmd, help=help_text)
-        if cmd not in ("sample", "evaluate", "reproduce", "jaccard"):
+        if cmd not in ("sample", "evaluate", "jaccard"):
             p.add_argument("--family", required=True, choices=MODELS)
         if cmd in ("collect", "generate", "prune", "verify"):
             p.add_argument("--model", type=Path, required=True)
@@ -250,9 +245,6 @@ def main(argv=None):
             p.add_argument(
                 "--format", choices=["normalized", "official", "answers"], default="normalized"
             )
-        if cmd == "reproduce":
-            p.add_argument("--results", type=Path, help="Use a custom results directory")
-            p.add_argument("--paired", action="store_true")
         if cmd != "verify":
             p.add_argument(
                 "--output",

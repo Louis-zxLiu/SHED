@@ -1,12 +1,13 @@
 import json
-import shutil
+import tomllib
 from pathlib import Path
 
 import pytest
 
 from shed.evaluation import SUITES, evaluate, interactive_avg, qa_scores, terminal
 from shed.evaluation.adapters import appworld
-from shed.evaluation.reproduce import reproduce
+from shed.evaluation.metrics import INTERACTIVE
+from shed.evaluation.paired import adjust, estimate
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -56,91 +57,36 @@ def test_scenario():
     assert data["sgc"] == 55 / 56 and data["tgc"] == 167 / 168
 
 
-def test_paper_tables():
-    r = reproduce(ROOT / "results", paired=True)
-    json.dumps(r, allow_nan=False)
-    assert len(r["main"]) == 27 and len(r["ablations"]) == 24
-    for name, keep, expected in [("Qwen3", 48, 36.12), ("Qwen4", 96, 62.57)]:
-        group = {
-            a["variant"]: a["avg"]
-            for a in r["ablations"]
-            if a["model"] == name and a["keep"] == keep
-        }
-        assert len(group) == 6
-        assert round(group["shed"], 2) == expected
-        assert group["shed"] > max(v for k, v in group.items() if k != "shed")
-    assert [round(x["mean"], 2) for x in r["seeds"]] == [66.23, 61.68, 64.64, 61.66]
-    assert [round(x["sample_sd"], 2) for x in r["seeds"]] == [0.21, 1.05, 0.99, 1.28]
-    assert [round(x["terminal"]["accuracy"], 2) for x in r["extension"]] == [
-        41.80,
-        41.80,
-        28.54,
-        9.89,
-    ]
-    assert [round(x["tau3"], 2) for x in r["extension"]] == [62.79, 62.95, 56.85, 50.75]
-    assert [round(x["memory"], 2) for x in r["extension"]] == [64.30, 58.92, 52.90, 43.23]
-    assert [round(x, 2) for x in r["paired"]["suites"]["terminal_192"][:3]] == [0, -4.49, 4.27]
-    assert [round(x["swe_common"], 2) for x in r["extension"]] == [78.49, 77.42, 76.34, 56.99]
-    suites = r["paired"]["suites"]
-    assert len(suites) == 12
-    assert len(r["paired"]["memory_contrasts"]) == 9
-    assert suites["memory_192"][4] == pytest.approx(0.235164172)
-    assert suites["swe_common_96"][4] == pytest.approx(0.00107995, abs=1e-8)
-    assert [round(x, 2) for x in suites["swe_common_96"][:3]] == [-21.51, -32.26, -11.83]
-
-
-def test_matched_comparisons():
-    from statistics import mean
-    import tomllib
-
-    from shed.evaluation.metrics import INTERACTIVE
-
-    config = tomllib.loads((ROOT / "configs/evaluation.toml").read_text())
+def test_metric_config():
+    config = tomllib.loads((ROOT / "configs/evaluation.toml").read_text(encoding="utf8"))
     assert tuple(config["main"]["average"]) == INTERACTIVE
     assert INTERACTIVE == ("appworld_tgc", "ace_weighted", "dojo_benign_micro", "bfcl_mt")
-    r = reproduce(ROOT / "results")
-    for key in ("matched_seeds", "matched_references"):
-        assert len(r[key]) == 4
-        assert all(b["wins"] == b["wins_with_sgc"] == 3 for b in r[key])
-    expected = {
-        ("qwen36", 128): (65.64, 1.06, "RCN", 0.58),
-        ("qwen36", 96): (61.70, 1.32, "RCN", 4.19),
-        ("qwen4", 128): (64.20, 1.26, "REAP", 2.67),
-        ("qwen4", 96): (62.19, 1.73, "REAP", 11.75),
-    }
-    for block in r["matched_references"]:
-        scores = block["methods"]
-        best = max((m for m in scores if m != "SHED"), key=lambda m: scores[m]["mean"])
-        assert (
-            round(scores["SHED"]["mean"], 2),
-            round(scores["SHED"]["sample_sd"], 2),
-            best,
-            round(scores[best]["paired_delta"], 2),
-        ) == expected[block["model"], block["keep"]]
-    pairs = r["budget_pairs"]
-    assert len(pairs) == 24
-    assert all(x["closed_loss"] > max(x["open_loss"], x["avg_loss"]) for x in pairs)
-    for m, drops in [("qwen36", [5.36, 6.70, 16.24, 4.55]), ("qwen4", [7.81, 8.93, 6.94, 2.99])]:
-        for method, drop in zip(("REAP", "RCN", "HOPE", "SHED"), drops, strict=True):
-            sample = [x["avg_drop_pp"] for x in pairs if x["model"] == m and x["method"] == method]
-            assert len(sample) == 3 and round(mean(sample), 2) == drop
-    q4 = {x["method"]: x["avg"] for x in r["main"] if x["model"] == "Qwen4" and x["keep"] == 96}
-    assert round(q4["SHED"], 1) == 58.9
-    assert round(q4["SHED"] - max(q4[a] for a in q4 if a != "SHED"), 1) == 6.5
 
 
-@pytest.mark.parametrize("filename", ["main.csv", "ablations.csv", "jaccard.csv", "extension.csv"])
-def test_incomplete_tables(tmp_path, filename):
-    root = tmp_path / "results"
-    shutil.copytree(ROOT / "results", root)
-    path = root / filename
-    rows = path.read_text().splitlines()
-    path.write_text("\n".join(rows[:-1]) + "\n")
-    with pytest.raises(ValueError):
-        reproduce(root)
-    path.write_text("\n".join(rows[:-1] + [rows[1]]) + "\n")
-    with pytest.raises(ValueError):
-        reproduce(root)
+def test_terminal_trials():
+    rows = [
+        dict(id=str(i), trial=t, score=int(i > 0), verified=True)
+        for i in range(89)
+        for t in range(5)
+    ]
+    summary = evaluate("terminal", rows)
+    assert summary["accuracy"] == pytest.approx(88 / 89)
+    assert summary["pass@5"] == pytest.approx(88 / 89)
+    with pytest.raises(ValueError, match="Incomplete trial set"):
+        evaluate("terminal", rows[:-1])
+    with pytest.raises(ValueError, match="Duplicate"):
+        evaluate("terminal", rows + [rows[0]])
+
+
+def test_memory_requires_matched_questions():
+    rows = [
+        dict(group=group, id=str(i), score=1)
+        for group in ("key_value", "vector", "recursive_summary")
+        for i in range(155)
+    ]
+    rows[-1]["id"] = "unpaired"
+    with pytest.raises(ValueError, match="Unpaired"):
+        evaluate("memory", rows)
 
 
 def test_swe_common_coverage():
@@ -153,51 +99,28 @@ def test_swe_common_coverage():
         evaluate("swe_common", rows)
 
 
-def test_statistical_edge_cases():
-    import numpy as np
-    from shed.evaluation.paired import estimate
-
-    assert estimate(np.zeros(5, dtype=int)) == [0, 0, 0, 1]
-    assert estimate(np.ones(3, dtype=int)) == [100, 100, 100, 0.25]
-    assert estimate(np.array([-1]), np.array([1, 1])) == [0, 0, 0, 1]
-    assert reproduce()["main"] == reproduce(ROOT / "results")["main"]
-
-
-def test_seed_coverage_and_ties():
-    from shed.evaluation.reproduce import _matched, records
-
-    data = records(ROOT / "results", "reference_sequences.csv")
-    with pytest.raises(ValueError, match="Duplicate"):
-        _matched(data + [data[0]], (128, 96), protocol="matched_reference")
-    with pytest.raises(ValueError, match="coverage"):
-        _matched(data[:-1], (128, 96), protocol="matched_reference")
-    for row in data:
-        for name in (
-            "appworld_sgc",
-            "appworld_tgc",
-            "ace_weighted",
-            "dojo_benign_micro",
-            "bfcl_mt",
-        ):
-            row[name] = "50"
-    _, tied = _matched(data, (128, 96), protocol="matched_reference")
-    assert all(x["wins"] == x["wins_with_sgc"] == 0 for x in tied)
+def test_paired_statistics():
+    assert estimate([0] * 5) == [0, 0, 0, 1]
+    assert estimate([1, 1, 1]) == [100, 100, 100, 0.25]
+    assert estimate([-1], [1, 1]) == [0, 0, 0, 1]
+    # One task out of two improves by one of two attempts.
+    assert estimate([0, 1], trials=2) == [25, 0, 50, 1]
+    assert estimate([1, -1], [2, 2, 2], trials=2) == pytest.approx([50, 25, 75, 0.1875])
 
 
-@pytest.mark.parametrize("filename", ["seeds.csv", "reference_sequences.csv"])
-def test_seed_protocol_is_required_on_every_row(tmp_path, filename):
-    root = tmp_path / "results"
-    shutil.copytree(ROOT / "results", root)
-    path = root / filename
-    other = root / (
-        "seeds.csv" if filename == "reference_sequences.csv" else "reference_sequences.csv"
-    )
-    rows = path.read_text().splitlines()
-    other_rows = other.read_text().splitlines()
-    for invalid in (other_rows, rows[:-1] + [other_rows[-1]], [s.rsplit(",", 1)[0] for s in rows]):
-        path.write_text("\n".join(invalid) + "\n")
-        with pytest.raises(ValueError, match="protocol mismatch"):
-            reproduce(root)
+@pytest.mark.parametrize(
+    "groups,trials", [((), 1), (([],), 1), (([0.2],), 1), (([[1]],), 1), (([-2],), 1), (([0],), 0)]
+)
+def test_invalid_paired_inputs(groups, trials):
+    with pytest.raises(ValueError):
+        estimate(*groups, trials=trials)
+
+
+def test_holm_correction():
+    group = {k: [0, 0, 0, p] for k, p in enumerate([0.03, 0.01, 0.02, 0.99])}
+    adjust(group)
+    # Enforce monotonicity in sorted p-value order, preserve input order.
+    assert [r[-1] for r in group.values()] == pytest.approx([0.06, 0.04, 0.06, 0.99])
 
 
 def test_faith_protocols():

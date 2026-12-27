@@ -1,4 +1,4 @@
-"""Select Qwen3 experts on CPU. Optionally export a local BF16 checkpoint."""
+"""Select Qwen3 experts from your own calibration and optionally export a checkpoint."""
 
 import argparse
 from pathlib import Path
@@ -10,6 +10,7 @@ from shed.models import budget
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stats", type=Path, required=True, help="Output of shed collect")
     parser.add_argument("--ratio", type=float, choices=(0.5, 0.625), default=0.5)
     parser.add_argument("--model", type=Path, help="Local Qwen3-30B-A3B-Instruct-2507 directory")
     parser.add_argument("--output", type=Path, help="New directory for the compact checkpoint")
@@ -17,7 +18,7 @@ def main():
     if (args.model is None) != (args.output is None):
         parser.error("Supply --model and --output together")
 
-    stats = Statistics.load(Path(__file__).with_name("qwen3.npz"), family="qwen3")
+    stats = Statistics.load(args.stats, family="qwen3")
     fractions = preferences(stats)["all"]
     print(f"QA preference {fractions['qa']:.1%}, procedural preference {fractions['proc']:.1%}")
     scores, _ = score(stats)

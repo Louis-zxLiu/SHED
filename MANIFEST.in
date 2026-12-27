@@ -1,6 +1,8 @@
-include CITATION.cff CONTRIBUTING.md SECURITY.md
+include CITATION.cff README.zh-CN.md
+include .github/CONTRIBUTING.md .github/SECURITY.md
 include configs/calibration.toml configs/evaluation.toml configs/shed.toml
 include docs/evaluation.md docs/reproduction.md
 include examples/quickstart.py examples/prune_qwen.py
-include examples/qwen3.npz examples/qwen3.npz.json
-include assets/method.png assets/overview.png
+include assets/method.png
+prune results
+global-exclude *.npz *.npz.json

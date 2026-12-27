@@ -1,4 +1,4 @@
-"""Run the complete scoring and selection stage with synthetic, non-sensitive inputs."""
+"""Score and select experts on CPU with synthetic calibration statistics."""
 
 import numpy as np
 
@@ -12,8 +12,9 @@ def main():
     mass = np.array([20, 4, 16, 8, 30, 10, 40, 5, 25, 3, 25, 5], dtype=float)
     stats = Statistics(d * mass[:, None, None], d**2 * mass[:, None, None], mass)
     scores, scales = score(stats)
-    print("Grounding scale", scales["lambda_g"])
-    print("Retained experts", select(scores, keep=4, top_k=2))
+    print(f"Grounding scale {scales['lambda_g']:.4f}")
+    for layer, experts in enumerate(select(scores, keep=4, top_k=2)):
+        print(f"Layer {layer} retains experts {experts}")
 
 
 if __name__ == "__main__":

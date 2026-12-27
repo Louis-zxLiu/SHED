@@ -16,13 +16,14 @@ dist/
 *.safetensors
 *.bin
 *.npz
-!examples/qwen3.npz
+*.npz.json
 *.jsonl
 *.zip
 *.tar*
 .cache/
 data/
 runs/
+results/
 outputs/
 checkpoints/
 models_cache/

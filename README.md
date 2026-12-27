@@ -1,43 +1,46 @@
-# SHED
+<h1 align="center">SHED: Decoupling Parametric Knowledge<br>from Agentic Capabilities</h1>
 
-**Decoupling Parametric Knowledge from Agentic Capabilities**
+<p align="center">
+  Zhixuan Liu<sup>1</sup> · Wenxuan Zhu<sup>2</sup> · Yihong Dong<sup>1,✉</sup><br>
+  <sup>1</sup> Shanghai Jiao Tong University &nbsp; <sup>2</sup> Soochow University
+</p>
 
-SHED prunes routed experts without training. It ranks experts by their contributions to procedural execution and evidence use, then keeps a fixed number per layer.
+<p align="center">
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11%2B-2563EB?style=flat-square&amp;labelColor=0F172A" alt="Python 3.11+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-5556EC?style=flat-square&amp;labelColor=0F172A" alt="MIT license"></a><br>
+  <sub><b>English</b> · <a href="README.zh-CN.md">简体中文</a></sub>
+</p>
 
-![SHED calibration and expert selection](assets/method.png)
+<p align="center">
+  <a href="#quick-start">Quick start</a> · <a href="docs/reproduction.md">Pruning</a> · <a href="docs/evaluation.md">Evaluation</a> · <a href="#citation">Citation</a>
+</p>
+
+## Abstract
+
+Coding agents can acquire facts on demand via retrieval and tools, yet still rely on model capacity to plan, interpret evidence, and act. We therefore ask: *Can parametric knowledge be decoupled from agentic capabilities?* Probing and intervening on four sparse mixture-of-experts models, we find that factual recall and interactive execution partially dissociate across routed experts, whereas open-book reading shares QA-preferring experts and long prompts obscure short actions. We propose SHED, a training-free method scoring experts by post-normalization shifts in execution and evidence use, upweighting short actions and passage-aided answer tokens via specificity. Across three Qwen generations, 50% pruning cuts closed-book recall below 40% of the parent while keeping over 89% of open-book accuracy and 88% of interactive score, doubling concurrent 8K KV capacity. SHED leads all three baselines at 50% and 62.5%, widening its margin to 4.0–6.5 points at 62.5%, and transfers without retuning to diffusion and hybrid Mamba-2 MoEs. Analysis further traces counterfactual gains to weakened priors and maps boundaries across multi-step control, synthesis, and post-trained checkpoints.
+
+[![SHED scores experts for execution and evidence use, balances short actions, and retains the top experts in each layer.](assets/method.png)](assets/method.png)
 
 ## Quick start
 
-From the repository root with Python 3.11+, reproduce the Qwen3 mask on CPU. The [example](examples/prune_qwen.py) uses aggregate statistics and requires no model download.
+With Python 3.11 or later, run the CPU example from the repository root. It uses synthetic statistics to select four of eight experts per layer. No checkpoint or GPU is needed.
 
 ```bash
-pip install -e .
-python examples/prune_qwen.py
-shed select --family qwen3 --stats examples/qwen3.npz --pruning-ratio 0.625 --output mask.json
+python -m pip install -e .
+python examples/quickstart.py
 ```
 
-## Prune a checkpoint
+To prune your own checkpoint, follow the [calibration and export guide](docs/reproduction.md). SHED supports Qwen3, Qwen3.6, Qwen4, LLaDA2.2-mini, Nemotron-3-Nano and Cascade-3. See [evaluation](docs/evaluation.md) for scoring benchmark predictions.
 
-Set `PARENT` to a local copy of [Qwen3-30B-A3B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-30B-A3B-Instruct-2507). Use a fresh output directory.
+## Citation
 
-```bash
-pip install -e ".[export]"
-shed prune --family qwen3 --model "$PARENT" --stats examples/qwen3.npz --output outputs/shed-50
-shed verify --family qwen3 --model "$PARENT" --checkpoint outputs/shed-50
+```bibtex
+@misc{liu2026shed,
+  title  = {{SHED}: Decoupling Parametric Knowledge from Agentic Capabilities},
+  author = {Liu, Zhixuan and Zhu, Wenxuan and Dong, Yihong},
+  year   = {2026},
+  url    = {https://github.com/Louis-zxLiu/SHED}
+}
 ```
 
-[Calibration, probes and model support](docs/reproduction.md) · [Benchmark scoring](docs/evaluation.md)
-
-## Results
-
-Mean of AppWorld TGC, ACEBench weighted accuracy, AgentDojo benign micro utility and BFCL v3 multi-turn accuracy (%).
-
-| Model | Parent | SHED 50% | SHED 62.5% |
-| --- | ---: | ---: | ---: |
-| Qwen3 | 46.9 | 45.7 | 36.5 |
-| Qwen3.6 | 68.1 | 66.2 | 62.6 |
-| Qwen4 | 70.8 | 62.9 | 58.9 |
-
-Run `shed reproduce --paired` to recompute scores and paired comparisons from the [bundled results](results/).
-
-[MIT license](LICENSE) · [Citation](CITATION.cff) · [Third-party resources](THIRD_PARTY_NOTICES.md)
+[Citation metadata](CITATION.cff) · [Third-party resources](THIRD_PARTY_NOTICES.md)

@@ -1,4 +1,4 @@
-"""Exact paired bootstrap and within-task randomization for Table 31."""
+"""Paired bootstrap intervals and within-task randomization tests."""
 
 import math
 from collections import Counter
@@ -57,7 +57,20 @@ def _cdf(strata, weights, *, randomize):
 
 
 def estimate(*strata, trials=1):
-    """Mean difference in points, percentile limits and a two-sided swap p-value."""
+    """Compare aligned task success counts, weighting each stratum equally.
+
+    Return the difference in percentage points, the 95% bootstrap percentile
+    limits and the two-sided probability under within-task label swaps.
+    """
+    if type(trials) is not int or trials <= 0 or not strata:
+        raise ValueError("Provide paired differences and a positive trial count")
+    strata = tuple(np.asarray(x) for x in strata)
+    for d in strata:
+        if d.ndim != 1 or not d.size or d.dtype.kind not in "iu":
+            raise ValueError("Expected one nonempty integer vector per stratum")
+        if int(d.min()) < -trials or int(d.max()) > trials:
+            raise ValueError("A success-count difference exceeds the number of trials")
+    strata = tuple(d.astype(np.int64, copy=False) for d in strata)
     common = math.lcm(*(len(x) for x in strata))
     weights = [common // len(x) for x in strata]
     total = sum(w * int(d.sum()) for w, d in zip(weights, strata, strict=True))
@@ -81,28 +94,8 @@ def estimate(*strata, trials=1):
 
 
 def adjust(group):
-    """Apply Holm's step-down correction within a single family."""
+    """Append a Holm-adjusted p-value to each estimate in a mapping."""
     ceiling = 0.0
     for rank, row in enumerate(sorted(group.values(), key=lambda x: x[3])):
         ceiling = max(ceiling, (len(group) - rank) * row[3])
         row.append(min(1.0, ceiling))
-
-
-def comparisons(tau, bf, tb, swe):
-    suites, contrasts = {}, {}
-    for j, keep in enumerate((192, 128, 96), start=1):
-        difference = bf[:, j] - bf[:, 0]
-        suites[f"tau3_{keep}"] = estimate(*(d[j] - d[0] for d in tau), trials=4)
-        suites[f"memory_{keep}"] = estimate(difference.sum(axis=0), trials=3)
-        suites[f"terminal_{keep}"] = estimate(tb[j] - tb[0], trials=5)
-        suites[f"swe_common_{keep}"] = estimate(swe[j] - swe[0])
-        for a, b in ((2, 0), (2, 1), (0, 1)):
-            contrasts[f"{keep}_{a}-{b}"] = estimate(difference[a] - difference[b])
-
-    adjust(suites)
-    adjust(contrasts)
-    return {
-        "fields": ["difference_pp", "low95", "high95", "p", "holm_p"],
-        "suites": suites,
-        "memory_contrasts": contrasts,
-    }
