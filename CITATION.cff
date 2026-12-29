@@ -1,17 +1,53 @@
 cff-version: 1.2.0
 message: "If you use SHED in your research, please cite the paper and this software."
-title: "SHED: Decoupling Parametric Knowledge from Agentic Capabilities"
+title: "SHED: Decoupling Parametric Knowledge from Agentic Capabilities in Large Language Models"
 type: software
 authors:
   - given-names: Zhixuan
     family-names: Liu
-    affiliation: Shanghai Jiao Tong University
+    affiliation: "Shanghai Jiao Tong University; Soochow University"
   - given-names: Wenxuan
     family-names: Zhu
-    affiliation: Soochow University
+    affiliation: "Soochow University"
+  - given-names: Yu
+    family-names: Wu
+    affiliation: "Shanghai Jiao Tong University"
+  - given-names: Wenjun
+    family-names: Wang
+    affiliation: "Hong Kong Polytechnic University"
+  - given-names: Xuning
+    family-names: He
+    affiliation: "Shanghai Jiao Tong University"
+  - given-names: Xue
+    family-names: Jiang
+    affiliation: "Shanghai QiZhi Institute; Peking University"
   - given-names: Yihong
     family-names: Dong
-    affiliation: Shanghai Jiao Tong University
+    affiliation: "Shanghai Jiao Tong University"
+    email: dongyh@sjtu.edu.cn
 repository-code: https://github.com/Louis-zxLiu/SHED
+url: https://arxiv.org/abs/2612.43735
 version: 0.1.0
 license: MIT
+preferred-citation:
+  type: article
+  title: "SHED: Decoupling Parametric Knowledge from Agentic Capabilities in Large Language Models"
+  authors:
+    - given-names: Zhixuan
+      family-names: Liu
+    - given-names: Wenxuan
+      family-names: Zhu
+    - given-names: Yu
+      family-names: Wu
+    - given-names: Wenjun
+      family-names: Wang
+    - given-names: Xuning
+      family-names: He
+    - given-names: Xue
+      family-names: Jiang
+    - given-names: Yihong
+      family-names: Dong
+  year: 2026
+  identifiers:
+    - type: url
+      value: https://arxiv.org/abs/2612.43735

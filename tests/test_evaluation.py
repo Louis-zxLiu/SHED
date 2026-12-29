@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_suite_coverage():
     assert SUITES["swe_common"].n == 93
-    assert len(SUITES) == 16
+    assert SUITES["officebench"].n == 95
+    assert SUITES["eight_obj_qa"].n == 800
+    assert len(SUITES) == 18
     assert "tau" not in SUITES
     assert SUITES["tau3"].n == 375
     assert interactive_avg(
@@ -97,6 +99,19 @@ def test_swe_common_coverage():
     del rows[0]["verified"]
     with pytest.raises(ValueError):
         evaluate("swe_common", rows)
+
+
+def test_long_horizon_suites():
+    office = [dict(id=f"task_{i}", score=int(i < 66)) for i in range(95)]
+    assert evaluate("officebench", office) == {"accuracy": pytest.approx(66 / 95)}
+    with pytest.raises(ValueError, match="binary"):
+        evaluate("officebench", [dict(id="task_0", score=0.5)] + office[1:])
+    with pytest.raises(ValueError):
+        evaluate("officebench", office[:-1])
+    qa = [dict(id=f"q_{i}", score=int(i < 232)) for i in range(800)]
+    assert evaluate("eight_obj_qa", qa) == {"em": pytest.approx(232 / 800)}
+    with pytest.raises(ValueError):
+        evaluate("eight_obj_qa", qa[:-1])
 
 
 def test_paired_statistics():

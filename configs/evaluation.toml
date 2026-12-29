@@ -47,3 +47,22 @@ trials = 1
 agent = "mini-SWE-agent 3.1.0"
 harness = "SWE-bench 5.0.2"
 max_steps = 250
+
+[long_horizon]
+family = "qwen4"
+experts = [256, 192, 128, 96]
+seeds = [42, 256, 3407]
+harness = "ACON"
+
+[long_horizon.officebench]
+tasks = 95
+workflow_groups = 46
+max_steps = 50
+
+[long_horizon.eight_obj_qa]
+bundles = 100
+questions_per_bundle = 8
+tasks = 800
+conditions = ["retrieval", "closed_book", "oracle"]
+retriever = "WikipediaRetrieverTool"
+top_k = 10

@@ -84,7 +84,14 @@ def evaluate(benchmark, rows):
         if trial in target:
             raise ValueError("Duplicate task/trial")
         val = rate(r["score"])
-        if benchmark in ("terminal", "tau3", "appworld", "bfcl", "swe_common") and val not in (
+        if benchmark in (
+            "terminal",
+            "tau3",
+            "appworld",
+            "bfcl",
+            "swe_common",
+            "officebench",
+        ) and val not in (
             0,
             1,
         ):

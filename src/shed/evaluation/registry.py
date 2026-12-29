@@ -45,5 +45,7 @@ EXTENDED = {
     "terminal": Benchmark(
         89, "accuracy", "https://github.com/harbor-framework/terminal-bench-2-1", 5
     ),
+    "officebench": Benchmark(95, "accuracy", "https://arxiv.org/abs/2407.19056"),
+    "eight_obj_qa": Benchmark(800, "em", "https://proceedings.mlr.press/v306/kang26b.html"),
 }
 SUITES = {**MAIN, **EXTENDED}

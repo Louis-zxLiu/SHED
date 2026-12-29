@@ -168,7 +168,7 @@ def run(a):
             else:
                 raise ValueError("Use normalized JSONL for this suite")
         elif a.format == "answers":
-            if a.benchmark not in ("popqa", "triviaqa", "hotpotqa"):
+            if a.benchmark not in ("popqa", "triviaqa", "hotpotqa", "eight_obj_qa"):
                 raise ValueError("Expected a QA benchmark")
             rows = adapters.qa(read_rows(a.input), "f1" if a.benchmark == "hotpotqa" else "em")
         else:
