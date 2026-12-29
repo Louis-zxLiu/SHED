@@ -3,6 +3,6 @@ include .github/CONTRIBUTING.md .github/SECURITY.md
 include configs/calibration.toml configs/evaluation.toml configs/shed.toml
 include docs/evaluation.md docs/reproduction.md
 include examples/quickstart.py examples/prune_qwen.py
-include assets/method.png assets/teaser.png
+include assets/logo.svg assets/method.png assets/teaser.png
 prune results
 global-exclude *.npz *.npz.json

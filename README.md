@@ -1,4 +1,4 @@
-<h1 align="center">SHED: Decoupling Parametric Knowledge<br>from Agentic Capabilities in Large Language Models</h1>
+<h1 align="center"><img src="assets/logo.svg" alt="" height="36">&nbsp;SHED: Decoupling Parametric Knowledge<br>from Agentic Capabilities in Large Language Models</h1>
 
 <p align="center">
   Zhixuan Liu<sup>1,2,*</sup> · Wenxuan Zhu<sup>2</sup> · Yu Wu<sup>1</sup> · Wenjun Wang<sup>3</sup><br>
