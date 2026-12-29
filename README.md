@@ -29,9 +29,11 @@ Coding agents can acquire facts on demand via retrieval and tools, yet still rel
 
 ## Quick start
 
-With Python 3.11 or later, run the CPU example from the repository root. It uses synthetic statistics to select four of eight experts per layer. No checkpoint or GPU is needed.
+Clone the repository and run the CPU example with Python 3.11 or later. It uses synthetic statistics to select four of eight experts per layer. No checkpoint or GPU is needed.
 
 ```bash
+git clone https://github.com/RISE-X-Lab/SHED.git
+cd SHED
 python -m pip install -e .
 python examples/quickstart.py
 ```

@@ -25,7 +25,7 @@ authors:
     family-names: Dong
     affiliation: "Shanghai Jiao Tong University"
     email: dongyh@sjtu.edu.cn
-repository-code: https://github.com/Louis-zxLiu/SHED
+repository-code: https://github.com/RISE-X-Lab/SHED
 url: https://arxiv.org/abs/2612.43735
 version: 0.1.0
 license: MIT

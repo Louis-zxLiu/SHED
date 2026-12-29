@@ -12,6 +12,9 @@ license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 dependencies = ["numpy>=1.26,<3"]
 
+[project.urls]
+Repository = "https://github.com/RISE-X-Lab/SHED"
+
 [project.optional-dependencies]
 sampling = ["pyarrow>=14"]
 export = ["torch>=2.5", "safetensors>=0.5"]

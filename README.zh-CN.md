@@ -29,9 +29,11 @@
 
 ## 快速开始
 
-在仓库根目录用 Python 3.11 或更高版本运行 CPU 示例。示例使用合成统计量，从每层 8 个专家中选出 4 个，无需下载模型或使用 GPU。
+克隆仓库后，用 Python 3.11 或更高版本运行 CPU 示例。示例使用合成统计量，从每层 8 个专家中选出 4 个，无需下载模型或使用 GPU。
 
 ```bash
+git clone https://github.com/RISE-X-Lab/SHED.git
+cd SHED
 python -m pip install -e .
 python examples/quickstart.py
 ```
