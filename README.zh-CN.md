@@ -4,7 +4,7 @@
   Zhixuan Liu<sup>1,2,*</sup> · Wenxuan Zhu<sup>2</sup> · Yu Wu<sup>1</sup> · Wenjun Wang<sup>3</sup><br>
   Xuning He<sup>1</sup> · Xue Jiang<sup>4,5</sup> · Yihong Dong<sup>1,✉</sup><br>
   <sup>1</sup> Shanghai Jiao Tong University &nbsp; <sup>2</sup> Soochow University &nbsp; <sup>3</sup> Hong Kong Polytechnic University<br>
-  <sup>4</sup> Shanghai QiZhi Institute &nbsp; <sup>5</sup> Peking University<br>
+  <sup>4</sup> Shanghai Qi Zhi Institute &nbsp; <sup>5</sup> Peking University<br>
   <sub>* Work done during research internships at RISE-X Lab, School of Computer Science, Shanghai Jiao Tong University. &nbsp; ✉ <a href="mailto:dongyh@sjtu.edu.cn">dongyh@sjtu.edu.cn</a></sub>
 </p>
 
